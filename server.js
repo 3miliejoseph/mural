@@ -11,16 +11,27 @@ const path       = require('path');
 const os         = require('os');
 const QRCode     = require('qrcode');
 
-// Get local IP address
+// On Render, RENDER_EXTERNAL_URL is set automatically (e.g. https://mural.onrender.com)
+// Locally, fall back to the machine's LAN IP so phones on the same WiFi can connect
+const RENDER_URL = process.env.RENDER_EXTERNAL_URL || null;
+
 let localIP = 'localhost';
-const interfaces = os.networkInterfaces();
-for (let iface in interfaces) {
-  for (let addr of interfaces[iface]) {
-    if (addr.family === 'IPv4' && !addr.internal) {
-      localIP = addr.address;
-      break;
+if (!RENDER_URL) {
+  const interfaces = os.networkInterfaces();
+  for (let iface in interfaces) {
+    for (let addr of interfaces[iface]) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        localIP = addr.address;
+        break;
+      }
     }
   }
+}
+
+// The public base URL used for QR codes and the URL display
+function publicBase() {
+  if (RENDER_URL) return RENDER_URL.replace(/\/$/, ''); // strip trailing slash
+  return `http://${localIP}:${PORT}`;
 }
 
 const app    = express();
@@ -31,17 +42,14 @@ const PORT   = process.env.PORT || 3000;
 app.use(express.static(__dirname));
 
 app.get('/config', (req, res) => {
-  res.json({ ip: localIP, port: PORT });
-});
-
-app.get('/next-color', (req, res) => {
-  const color = PALETTE[painterCount % PALETTE.length];
-  res.json({ color });
+  const base = publicBase();
+  // Return the full controller URL so index.html can display it
+  res.json({ controllerUrl: `${base}/controller.html` });
 });
 
 app.get('/qr-code', async (req, res) => {
   try {
-    const url = `http://${localIP}:${PORT}/controller.html`;
+    const url = `${publicBase()}/controller.html`;
     const qrCodeDataURL = await QRCode.toDataURL(url, { width: 256, height: 256 });
     const base64Data = qrCodeDataURL.replace(/^data:image\/png;base64,/, '');
     const imgBuffer = Buffer.from(base64Data, 'base64');
