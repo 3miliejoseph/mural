@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MURAL</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:100%;height:100%;background:#3a5f8f;overflow:hidden;font-family:monospace}
+    #canvas{display:block;position:absolute;top:0;left:0;width:100%;height:100%}
+    #cursor-layer{display:block;position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+
+    /* ── HUD — top bar ── */
+    #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px;pointer-events:none;z-index:10}
+
+    /* Title — brick block letters with graffiti sprayed across them */
+    #title{
+      position:relative;display:inline-block;
+      font-size:42px;font-weight:900;line-height:0.92;letter-spacing:4px;
+      font-family:"Arial Black","Impact",monospace;
+      color:transparent;
+      -webkit-text-stroke:1.2px #4b2e18;
+      background:
+        linear-gradient(180deg,#d58b53 0%,#bb693b 36%,#98532d 100%),
+        repeating-linear-gradient(180deg,transparent 0 12px,rgba(82,47,21,0.55) 12px 14px,transparent 14px 28px),
+        repeating-linear-gradient(90deg,rgba(255,255,255,0.12) 0 2px,transparent 2px 56px,rgba(82,47,21,0.5) 56px 58px,transparent 58px 116px);
+      -webkit-background-clip:text;
+      background-clip:text;
+      text-shadow:
+        0 1px 0 rgba(255,255,255,0.18),
+        0 4px 10px rgba(0,0,0,0.28);
+    }
+    #title::after{
+      content:attr(data-title);
+      position:absolute;inset:0;
+      color:transparent;
+      background:
+        radial-gradient(circle at 13% 36%, rgba(0,240,255,0.92) 0 8%, transparent 9%),
+        radial-gradient(circle at 31% 68%, rgba(255,0,170,0.92) 0 7%, transparent 8%),
+        radial-gradient(circle at 58% 28%, rgba(255,221,0,0.88) 0 6%, transparent 7%),
+        radial-gradient(circle at 77% 62%, rgba(0,255,170,0.88) 0 7%, transparent 8%),
+        linear-gradient(112deg, transparent 11%, rgba(255,102,0,0.92) 18% 22%, transparent 28%),
+        linear-gradient(72deg, transparent 44%, rgba(255,68,85,0.9) 50% 54%, transparent 60%),
+        linear-gradient(180deg, transparent 72%, rgba(68,170,255,0.92) 79% 84%, transparent 90%);
+      -webkit-background-clip:text;
+      background-clip:text;
+      filter:drop-shadow(0 0 4px rgba(255,255,255,0.18));
+      opacity:0.95;
+      pointer-events:none;
+    }
+    #painter-count{
+      font-size:11px;letter-spacing:2px;margin-top:8px;
+      color:#1e3a5a;
+      text-shadow: 0 1px 4px rgba(255,255,255,0.5);
+    }
+
+    /* Painter tags — right side of HUD, also in sky area */
+    #painter-list{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+    .painter-tag{
+      font-size:11px;letter-spacing:2px;padding:4px 10px;
+      border-radius:20px;border:1px solid currentColor;
+      background:rgba(255,255,255,0.25);
+      text-shadow:0 1px 3px rgba(0,0,0,0.3);
+    }
+
+    /* ── Bottom bar — sits on the brick wall ── */
+    #bottom-bar{
+      position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+      display:flex;gap:12px;pointer-events:none;z-index:10;
+      white-space:nowrap;
+    }
+    .hint{
+      background:rgba(0,0,0,0.45);
+      border:1px solid rgba(255,255,255,0.25);
+      color:rgba(255,255,255,0.92);
+      font-size:10px;letter-spacing:2px;
+      padding:6px 14px;border-radius:20px;
+      text-shadow:0 1px 3px rgba(0,0,0,0.6);
+    }
+
+    /* ── Join URL + QR — bottom right, on brick wall ── */
+    #join-url{
+      position:fixed;bottom:20px;right:20px;
+      text-align:right;pointer-events:none;z-index:10;
+      display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+    }
+    #join-url p{
+      font-size:10px;letter-spacing:2px;margin:0;order:2;
+      color:rgba(255,255,255,0.9);
+      text-shadow:0 1px 4px rgba(0,0,0,0.7);
+    }
+    #join-url span{
+      font-size:11px;letter-spacing:1px;order:3;
+      color:#fff;
+      text-shadow:0 1px 4px rgba(0,0,0,0.7);
+    }
+    #qr-code{
+      border:2px solid rgba(255,255,255,0.85);
+      border-radius:6px;order:1;
+      box-shadow:0 2px 12px rgba(0,0,0,0.5);
+    }
+    #clear-btn{
+      position:fixed;bottom:20px;left:20px;z-index:10;
+      pointer-events:auto;cursor:pointer;
+      background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.25);
+      color:rgba(255,255,255,0.85);font-family:monospace;
+      font-size:10px;letter-spacing:2px;padding:6px 14px;border-radius:20px;
+      text-shadow:0 1px 3px rgba(0,0,0,0.6);transition:all .15s;
+    }
+    #clear-btn:hover{background:rgba(0,0,0,0.6);color:#fff}
+    #save-btn{
+      position:fixed;bottom:20px;left:160px;z-index:10;
+      pointer-events:auto;cursor:pointer;
+      background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.25);
+      color:rgba(255,255,255,0.85);font-family:monospace;
+      font-size:10px;letter-spacing:2px;padding:6px 14px;border-radius:20px;
+      text-shadow:0 1px 3px rgba(0,0,0,0.6);transition:all .15s;
+    }
+    #save-btn:hover{background:rgba(0,0,0,0.6);color:#fff}
+    #save-btn.saving{color:rgba(255,255,255,0.4);pointer-events:none}
+  </style>
+</head>
+<body>
+
+<!-- Persistent paint layer -->
+<canvas id="canvas"></canvas>
+<!-- Cursor overlay — redrawn every frame -->
+<canvas id="cursor-layer"></canvas>
+
+<div id="hud">
+  <div>
+    <div id="title" data-title="MURAL">MURAL</div>
+    <div id="painter-count" style="margin-top:4px">0 PAINTERS</div>
+  </div>
+  <div id="painter-list"></div>
+</div>
+
+<div id="bottom-bar">
+  <div class="hint">Use your mobile device to create a masterpiece</div>
+</div>
+
+<div id="join-url">
+  <img id="qr-code" src="/qr-code" alt="QR Code" style="width: 128px; height: 128px;" />
+  <p>JOIN ON YOUR PHONE</p>
+  <span id="url-display"></span>
+</div>
+
+<button id="clear-btn" onclick="localClear()"> CLEAR CANVAS</button>
+<button id="save-btn" onclick="saveMural()">↓ SAVE</button>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ── SETUP ────────────────────────────────────────────────────
+const paintCanvas  = document.getElementById('canvas');
+const paintCtx     = paintCanvas.getContext('2d');
+const cursorCanvas = document.getElementById('cursor-layer');
+const cursorCtx    = cursorCanvas.getContext('2d');
+
+let W, H;
+let wallClip = null;
+const WALL_PAINT_TOP_OFFSET = 15.5;
+
+function applyWallClip(ctx) {
+  if (!wallClip) return;
+  const { W: wallW, H: wallH, paintTopY } = wallClip;
+  ctx.beginPath();
+  ctx.rect(0, paintTopY, wallW, wallH - paintTopY);
+  ctx.clip();
+}
+
+function drawWallTexture() {
+  const SKY_H = Math.round(H * 0.18);
+
+  // ── Sky gradient ──────────────────────────────────────────
+  const sky = paintCtx.createLinearGradient(0, 0, 0, SKY_H);
+  sky.addColorStop(0,   '#3a5f8f');
+  sky.addColorStop(0.6, '#7bafd4');
+  sky.addColorStop(1,   '#c2dff0');
+  paintCtx.fillStyle = sky;
+  paintCtx.fillRect(0, 0, W, SKY_H);
+
+  // ── Clouds ────────────────────────────────────────────────
+  // Each cloud gets a unique blob layout. Blobs: [xOffset, yOffset, xRadius, yRadius, alpha]
+  // Coordinates are relative to cloud centre, as fractions of baseW.
+  const cloudDefs = [
+    // Cloud A — large, fluffy, left-center. Main subject cloud.
+    {
+      x: W * 0.22, y: SKY_H * 0.92, w: W * 0.155,
+      blobs: [
+        [ 0.00,  0.00,  0.50, 0.22, 0.95],
+        [ 0.28, -0.18,  0.38, 0.20, 0.90],
+        [-0.26, -0.12,  0.35, 0.18, 0.88],
+        [ 0.52, -0.06,  0.28, 0.15, 0.85],
+        [-0.48,  0.02,  0.26, 0.14, 0.82],
+        [ 0.14, -0.30,  0.30, 0.16, 0.85],
+        [-0.10, -0.26,  0.26, 0.14, 0.80],
+        [ 0.38, -0.22,  0.22, 0.13, 0.78],
+        [ 0.00,  0.10,  0.55, 0.12, 0.60], // soft flat base
+      ]
+    },
+    // Cloud B — medium, right side, slightly higher = farther away
+    {
+      x: W * 0.74, y: SKY_H * 0.78, w: W * 0.105,
+      blobs: [
+        [ 0.00,  0.00,  0.48, 0.20, 0.92],
+        [ 0.30, -0.15,  0.32, 0.18, 0.88],
+        [-0.28, -0.10,  0.30, 0.16, 0.85],
+        [ 0.14, -0.28,  0.25, 0.14, 0.82],
+        [-0.12, -0.22,  0.22, 0.13, 0.78],
+        [ 0.00,  0.10,  0.52, 0.10, 0.55],
+      ]
+    },
+    // Cloud C — small wispy, upper right = distant
+    {
+      x: W * 0.88, y: SKY_H * 0.58, w: W * 0.065,
+      blobs: [
+        [ 0.00,  0.00,  0.50, 0.18, 0.75],
+        [ 0.32, -0.10,  0.30, 0.14, 0.65],
+        [-0.28, -0.08,  0.28, 0.13, 0.62],
+        [ 0.12, -0.20,  0.22, 0.11, 0.58],
+        [ 0.00,  0.08,  0.54, 0.09, 0.40],
+      ]
+    },
+    // Cloud D — thin streaky cloud, center-right, near horizon = hazy
+    {
+      x: W * 0.55, y: SKY_H * 0.98, w: W * 0.09,
+      blobs: [
+        [ 0.00,  0.00,  0.60, 0.14, 0.55],
+        [ 0.35, -0.05,  0.38, 0.11, 0.45],
+        [-0.32, -0.03,  0.35, 0.10, 0.42],
+        [ 0.18, -0.10,  0.25, 0.09, 0.40],
+        [ 0.00,  0.06,  0.65, 0.08, 0.28],
+      ]
+    },
+    // Cloud E — small puff, far left, mid-height
+    {
+      x: W * 0.06, y: SKY_H * 0.70, w: W * 0.055,
+      blobs: [
+        [ 0.00,  0.00,  0.46, 0.20, 0.80],
+        [ 0.26, -0.14,  0.28, 0.16, 0.72],
+        [-0.22, -0.10,  0.26, 0.14, 0.68],
+        [ 0.00,  0.08,  0.50, 0.09, 0.42],
+      ]
+    },
+  ];
+
+  for (const cloud of cloudDefs) {
+    paintCtx.save();
+    for (const [ox, oy, rx, ry, a] of cloud.blobs) {
+      paintCtx.globalAlpha = a;
+      paintCtx.fillStyle = '#fff';
+      paintCtx.beginPath();
+      paintCtx.ellipse(
+        cloud.x + ox * cloud.w,
+        cloud.y + oy * cloud.w,
+        rx * cloud.w,
+        ry * cloud.w,
+        0, 0, Math.PI * 2
+      );
+      paintCtx.fill();
+    }
+    paintCtx.restore();
+  }
+
+  // Soft haze at sky/wall horizon
+  const haze = paintCtx.createLinearGradient(0, SKY_H * 0.7, 0, SKY_H);
+  haze.addColorStop(0, 'rgba(255,255,255,0)');
+  haze.addColorStop(1, 'rgba(220,235,248,0.35)');
+  paintCtx.fillStyle = haze;
+  paintCtx.fillRect(0, SKY_H * 0.7, W, SKY_H * 0.3);
+
+  // ── Wall silhouette — jagged top, solid to bottom ─────────
+  const BW = 92, BH = 38, MORTAR = 5;
+  const topCols = Math.ceil(W / (BW + MORTAR)) + 2;
+  const brickTops = Array.from({length: topCols}, () => SKY_H + Math.round(Math.random() * 18));
+  const paintTopY = Math.max(SKY_H, Math.max(...brickTops) - WALL_PAINT_TOP_OFFSET);
+  wallClip = { W, H, BW, BH, MORTAR, topCols, brickTops, paintTopY };
+
+  paintCtx.fillStyle = '#5c3a1e';
+  paintCtx.beginPath();
+  paintCtx.moveTo(0, H);
+  paintCtx.lineTo(0, brickTops[0]);
+  for (let col = 0; col < topCols; col++) {
+    const bx  = col * (BW + MORTAR) - MORTAR;
+    const top = brickTops[col];
+    paintCtx.lineTo(bx,              top + BH * 0.15);
+    paintCtx.lineTo(bx + MORTAR,     top);
+    paintCtx.lineTo(bx + MORTAR + BW, top);
+    paintCtx.lineTo(bx + MORTAR + BW + MORTAR * 0.5, top + BH * 0.12);
+  }
+  paintCtx.lineTo(W, H);
+  paintCtx.closePath();
+  paintCtx.fill();
+
+  // ── Base mortar colour ────────────────────────────────────
+  paintCtx.fillStyle = '#5c3a1e';
+  paintCtx.fillRect(0, SKY_H, W, H - SKY_H);
+
+  // ── Brick grid ────────────────────────────────────────────
+  const rows = Math.ceil((H - SKY_H) / (BH + MORTAR)) + 2;
+  const cols = Math.ceil(W / (BW + MORTAR)) + 2;
+
+  for (let row = 0; row < rows; row++) {
+    const offsetX = (row % 2) * ((BW + MORTAR) / 2);
+    for (let col = 0; col < cols; col++) {
+      const bx = col * (BW + MORTAR) - offsetX - MORTAR;
+      const by = SKY_H + row * (BH + MORTAR);
+
+      // Brighter terracotta — base ~rgb(175,85,45), variation ±28%
+      const v  = 0.80 + Math.random() * 0.28;
+      const ri = Math.min(255, Math.round((175 + Math.random()*20) * v));
+      const gi = Math.min(255, Math.round(( 82 + Math.random()*14) * v));
+      const bi = Math.min(255, Math.round(( 42 + Math.random()*10) * v));
+
+      paintCtx.fillStyle = `rgb(${ri},${gi},${bi})`;
+      paintCtx.fillRect(bx, by, BW, BH);
+
+      // Surface pitting
+      for (let p = 0; p < 18; p++) {
+        const px = bx + Math.random() * BW;
+        const py = by + Math.random() * BH;
+        paintCtx.fillStyle = `rgba(0,0,0,${Math.random() * 0.18})`;
+        paintCtx.fillRect(px, py, 1 + Math.random()*2, 1 + Math.random()*1.5);
+      }
+
+      // Top-left light edge
+      paintCtx.fillStyle = 'rgba(255,255,255,0.10)';
+      paintCtx.fillRect(bx, by, BW, 2);
+      paintCtx.fillRect(bx, by, 2, BH);
+
+      // Bottom-right shadow edge
+      paintCtx.fillStyle = 'rgba(0,0,0,0.28)';
+      paintCtx.fillRect(bx, by + BH - 2, BW, 2);
+      paintCtx.fillRect(bx + BW - 2, by, 2, BH);
+    }
+  }
+
+  // ── Weathering streaks ────────────────────────────────────
+  for (let s = 0; s < 60; s++) {
+    const sx = Math.random() * W;
+    const sy = SKY_H + Math.random() * (H - SKY_H) * 0.5;
+    const sh = 40 + Math.random() * 180;
+    const grad = paintCtx.createLinearGradient(sx, sy, sx, sy + sh);
+    grad.addColorStop(0,   'rgba(0,0,0,0)');
+    grad.addColorStop(0.4, `rgba(0,0,0,${0.05 + Math.random()*0.08})`);
+    grad.addColorStop(1,   'rgba(0,0,0,0)');
+    paintCtx.fillStyle = grad;
+    paintCtx.fillRect(sx, sy, 1 + Math.random() * 3, sh);
+  }
+
+  // ── Grain ─────────────────────────────────────────────────
+  const grainCount = Math.floor(W * (H - SKY_H) / 55);
+  for (let i = 0; i < grainCount; i++) {
+    const gx = Math.random() * W;
+    const gy = SKY_H + Math.random() * (H - SKY_H);
+    const v  = Math.random() > 0.5 ? 255 : 0;
+    paintCtx.fillStyle = `rgba(${v},${v},${v},${Math.random() * 0.07})`;
+    paintCtx.fillRect(gx, gy, 1 + Math.random(), 1 + Math.random());
+  }
+
+  // ── Vignette ──────────────────────────────────────────────
+  const vig = paintCtx.createRadialGradient(W/2, H*0.6, H*0.2, W/2, H*0.6, H*0.85);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+  paintCtx.fillStyle = vig;
+  paintCtx.fillRect(0, SKY_H, W, H - SKY_H);
+}
+
+function resize(){
+  W = paintCanvas.width  = cursorCanvas.width  = window.innerWidth;
+  H = paintCanvas.height = cursorCanvas.height = window.innerHeight;
+  drawWallTexture();
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── UNDO STACK ───────────────────────────────────────────────
+const undoStack = [];
+const MAX_UNDO  = 20;
+function saveSnapshot() {
+  undoStack.push(paintCtx.getImageData(0, 0, W, H));
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+}
+
+function localClear() {
+  if (confirm('Clear the entire canvas?')) {
+    saveSnapshot();
+    drawWallTexture();
+    socket.emit('clear');
+  }
+}
+
+function saveMural() {
+  const btn = document.getElementById('save-btn');
+  btn.textContent = '↓ SAVING...';
+  btn.classList.add('saving');
+
+  // Composite: wall texture canvas + paint strokes into one offscreen canvas
+  const flat = document.createElement('canvas');
+  flat.width  = W;
+  flat.height = H;
+  const ctx = flat.getContext('2d');
+
+  // 1. Draw the wall/sky background from the paint canvas (which holds drawWallTexture)
+  ctx.drawImage(paintCanvas, 0, 0);
+
+  drawExportHud(ctx);
+
+  // 2. Overlay paint strokes (already on same paintCanvas — already included above)
+  // paintCanvas holds both wall texture and strokes, so one drawImage is enough.
+  // But cursor-layer is separate — we deliberately exclude cursors from the save.
+
+  // 3. Trigger download
+  flat.toBlob(blob => {
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    const ts   = new Date().toISOString().slice(0,19).replace(/[:T]/g, '-');
+    a.href     = url;
+    a.download = `mural-${ts}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    btn.textContent = '✓ SAVED';
+    setTimeout(() => {
+      btn.textContent = '↓ SAVE';
+      btn.classList.remove('saving');
+    }, 2000);
+  }, 'image/png');
+}
+
+function drawExportHud(ctx) {
+  const title = document.getElementById('title').textContent.trim();
+  const painterCount = document.getElementById('painter-count').textContent.trim();
+  const tags = currentPainters.slice(0, 10);
+
+  ctx.save();
+  ctx.textBaseline = 'top';
+  drawBrickTitle(ctx, title, 20, 14);
+
+  ctx.font = '11px monospace';
+  ctx.fillStyle = '#1e3a5a';
+  ctx.shadowColor = 'rgba(255,255,255,0.45)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1;
+  ctx.fillText(painterCount, 22, 64);
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'left';
+
+  let tagY = 14;
+  for (const painter of tags) {
+    const label = painter.name || '';
+    const textWidth = ctx.measureText(label).width;
+    const tagWidth = Math.ceil(textWidth + 20);
+    const tagHeight = 22;
+    const tagX = W - 20 - tagWidth;
+
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    roundRect(ctx, tagX, tagY, tagWidth, tagHeight, 11);
+    ctx.fill();
+
+    ctx.strokeStyle = painter.color;
+    ctx.lineWidth = 1;
+    roundRect(ctx, tagX + 0.5, tagY + 0.5, tagWidth - 1, tagHeight - 1, 10.5);
+    ctx.stroke();
+
+    ctx.fillStyle = painter.color;
+    ctx.fillText(label, tagX + 10, tagY + 6);
+    tagY += tagHeight + 6;
+  }
+
+  ctx.restore();
+}
+
+function drawBrickTitle(ctx, title, x, y) {
+  const fontSize = 42;
+  const titleHeight = 42;
+  const padding = 16;
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  ctx.textBaseline = 'top';
+  const titleWidth = Math.ceil(ctx.measureText(title).width);
+  ctx.restore();
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = titleWidth + padding * 2;
+  offscreen.height = titleHeight + padding * 2;
+  const off = offscreen.getContext('2d');
+
+  off.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  off.textBaseline = 'top';
+  off.fillStyle = '#000';
+  off.fillText(title, padding, padding);
+
+  off.globalCompositeOperation = 'source-in';
+  const brickFill = off.createLinearGradient(0, padding, 0, padding + titleHeight);
+  brickFill.addColorStop(0, '#d58b53');
+  brickFill.addColorStop(0.36, '#bb693b');
+  brickFill.addColorStop(1, '#98532d');
+  off.fillStyle = brickFill;
+  off.fillRect(0, 0, offscreen.width, offscreen.height);
+
+  off.globalCompositeOperation = 'source-atop';
+  const highlight = off.createLinearGradient(0, padding, 0, padding + titleHeight);
+  highlight.addColorStop(0, 'rgba(255,255,255,0.18)');
+  highlight.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+  highlight.addColorStop(1, 'rgba(0,0,0,0.10)');
+  off.fillStyle = highlight;
+  off.fillRect(padding, padding, titleWidth, titleHeight);
+
+  const graffiti = [
+    ['rgba(0,240,255,0.92)', padding + titleWidth * 0.14, padding + titleHeight * 0.34, 6],
+    ['rgba(255,0,170,0.92)', padding + titleWidth * 0.32, padding + titleHeight * 0.68, 5],
+    ['rgba(255,221,0,0.9)', padding + titleWidth * 0.58, padding + titleHeight * 0.26, 5],
+    ['rgba(0,255,170,0.88)', padding + titleWidth * 0.77, padding + titleHeight * 0.62, 5],
+  ];
+  for (const [color, gx, gy, radius] of graffiti) {
+    off.fillStyle = color;
+    off.beginPath();
+    off.arc(gx, gy, radius, 0, Math.PI * 2);
+    off.fill();
+  }
+
+  off.strokeStyle = 'rgba(255,102,0,0.92)';
+  off.lineWidth = 3;
+  off.beginPath();
+  off.moveTo(padding + titleWidth * 0.16, padding + titleHeight * 0.28);
+  off.lineTo(padding + titleWidth * 0.31, padding + titleHeight * 0.40);
+  off.stroke();
+
+  off.strokeStyle = 'rgba(68,170,255,0.9)';
+  off.lineWidth = 3;
+  off.beginPath();
+  off.moveTo(padding + titleWidth * 0.44, padding + titleHeight * 0.78);
+  off.lineTo(padding + titleWidth * 0.63, padding + titleHeight * 0.70);
+  off.stroke();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 4;
+  ctx.drawImage(offscreen, x - padding, y - padding);
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  ctx.textBaseline = 'top';
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#4b2e18';
+  ctx.strokeText(title, x, y);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.strokeText(title, x, y + 1);
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
+}
+
+// ── STATE ────────────────────────────────────────────────────
+const brushes        = {};   // { id: { color, x, y, px, py, painting, brushSize } }
+const burstQueue     = [];
+let   frame          = 0;
+let   currentPainters = [];
+
+// ── SOCKET ───────────────────────────────────────────────────
+const socket = io();
+
+socket.on('connect', () => console.log('Canvas connected to server!'));
+socket.on('connect_error', (err) => console.error('Canvas connection error:', err));
+
+socket.on('painters', list => {
+  // Sync brush registry
+  currentPainters = list.slice();
+  const ids = list.map(p => p.id);
+  Object.keys(brushes).forEach(id => { if(!ids.includes(id)) delete brushes[id]; });
+  list.forEach(p => {
+    if(!brushes[p.id]) brushes[p.id] = { px: p.x*W, py: p.y*H };
+    brushes[p.id] = { ...brushes[p.id], ...p };
+  });
+  updatePainterList(list);
+});
+
+socket.on('brush_move', data => {
+  console.log('brush_move received:', data);
+  if(!brushes[data.id]){
+    brushes[data.id] = { px: data.x*W, py: data.y*H, wasDrawing: false };
+  }
+  const b   = brushes[data.id];
+  const nx  = data.x * W;
+  const ny  = data.y * H;
+
+  // Draw a continuous line ONLY if we were painting last frame too
+  // This prevents a stroke jumping from the old lift-off position
+  // when the user presses the button again
+  if(data.painting && b.wasDrawing){
+    drawStroke(b.px, b.py, nx, ny, data.color, data.brushSize || 18);
+  } else if(data.painting && !b.wasDrawing){
+    saveSnapshot();
+    drawStroke(nx, ny, nx, ny, data.color, data.brushSize || 18);
+  }
+
+  b.px         = nx;
+  b.py         = ny;
+  b.nx         = nx;
+  b.ny         = ny;
+  b.color      = data.color;
+  b.painting   = data.painting;
+  b.wasDrawing = data.painting;
+  b.brushSize  = data.brushSize || 18;
+});
+
+socket.on('burst', data => {
+  burstQueue.push({ ...data, age: 0 });
+  saveSnapshot();
+  drawBurst(data.x * W, data.y * H, data.color, data.size || 40, data.stamp);
+});
+
+socket.on('clear', () => {
+  drawWallTexture();
+});
+
+socket.on('undo', () => {
+  if (undoStack.length > 0) {
+    paintCtx.putImageData(undoStack.pop(), 0, 0);
+  }
+});
+
+socket.on('painter_left', ({ id }) => {
+  delete brushes[id];
+});
+
+// ── PAINT FUNCTIONS ──────────────────────────────────────────
+
+// Parse any CSS color string to {r,g,b}
+function parseColor(str) {
+  const tmp = document.createElement('canvas');
+  tmp.width = tmp.height = 1;
+  const c = tmp.getContext('2d');
+  c.fillStyle = str;
+  c.fillRect(0,0,1,1);
+  const [r,g,b] = c.getImageData(0,0,1,1).data;
+  return {r,g,b};
+}
+
+function drawStroke(x1, y1, x2, y2, color, size){
+  const r = size * 0.5;
+  const distance = Math.sqrt((x2-x1)**2 + (y2-y1)**2);
+  const dotSpacing = Math.max(1, r * 0.35);
+  const steps = Math.max(1, Math.floor(distance / dotSpacing));
+  const {r:cr, g:cg, b:cb} = parseColor(color);
+
+  paintCtx.save();
+  applyWallClip(paintCtx);
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = x1 + (x2-x1)*t;
+    const cy = y1 + (y2-y1)*t;
+
+    // Slightly randomise radius and position — mimics bristle texture
+    const jitter  = r * 0.18;
+    const jx      = cx + (Math.random()-0.5)*jitter;
+    const jy      = cy + (Math.random()-0.5)*jitter;
+    const dotR    = r * (0.82 + Math.random()*0.22);
+
+    // ── Core opaque body — multiply so dark brick stays dark ──
+    paintCtx.globalCompositeOperation = 'multiply';
+    paintCtx.globalAlpha = 0.72 + Math.random()*0.18;
+    paintCtx.fillStyle   = `rgb(${cr},${cg},${cb})`;
+    paintCtx.beginPath();
+    paintCtx.arc(jx, jy, dotR, 0, Math.PI*2);
+    paintCtx.fill();
+
+    // ── Thin soft halo in normal mode — adds color richness ──
+    paintCtx.globalCompositeOperation = 'source-over';
+    paintCtx.globalAlpha = 0.12 + Math.random()*0.08;
+    paintCtx.fillStyle   = `rgb(${cr},${cg},${cb})`;
+    paintCtx.beginPath();
+    paintCtx.arc(jx, jy, dotR * 1.5, 0, Math.PI*2);
+    paintCtx.fill();
+  }
+
+  // ── Mortar bleed: very faint darker halo at stroke edges ──
+  // Makes paint look like it soaked into the grout lines
+  paintCtx.globalCompositeOperation = 'multiply';
+  paintCtx.globalAlpha = 0.18;
+  paintCtx.strokeStyle = `rgb(${Math.round(cr*0.55)},${Math.round(cg*0.55)},${Math.round(cb*0.55)})`;
+  paintCtx.lineWidth   = r * 2.2;
+  paintCtx.lineCap     = 'round';
+  paintCtx.lineJoin    = 'round';
+  paintCtx.beginPath();
+  paintCtx.moveTo(x1, y1);
+  paintCtx.lineTo(x2, y2);
+  paintCtx.stroke();
+
+  paintCtx.restore();
+}
+
+function drawBurst(x, y, color, size, stamp = null){
+  if (stamp) { drawStamp(x, y, color, size, stamp); return; }
+
+  const {r:cr, g:cg, b:cb} = parseColor(color);
+  const count = 22;
+
+  paintCtx.save();
+  applyWallClip(paintCtx);
+
+  // Radial spatter strokes — multiply so they absorb wall texture
+  paintCtx.globalCompositeOperation = 'multiply';
+  paintCtx.lineCap = 'round';
+  for(let i = 0; i < count; i++){
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+    const len   = size * (0.3 + Math.random() * 0.9);
+    const w     = size * (0.04 + Math.random() * 0.09);
+    const ex    = x + Math.cos(angle) * len;
+    const ey    = y + Math.sin(angle) * len;
+    paintCtx.globalAlpha = 0.55 + Math.random() * 0.35;
+    paintCtx.strokeStyle = `rgb(${cr},${cg},${cb})`;
+    paintCtx.lineWidth   = w;
+    paintCtx.beginPath();
+    paintCtx.moveTo(x, y);
+    paintCtx.lineTo(ex, ey);
+    paintCtx.stroke();
+  }
+
+  // Dense centre blob
+  paintCtx.globalAlpha = 0.85;
+  paintCtx.fillStyle = `rgb(${cr},${cg},${cb})`;
+  paintCtx.beginPath();
+  paintCtx.arc(x, y, size * 0.22, 0, Math.PI*2);
+  paintCtx.fill();
+
+  paintCtx.restore();
+}
+
+function drawStamp(x, y, color, size, stampType) {
+  const scale = size / 50;
+  const {r:cr, g:cg, b:cb} = parseColor(color);
+
+  paintCtx.save();
+  applyWallClip(paintCtx);
+
+  paintCtx.save();
+
+  // Dense multiply pass — inherits wall texture
+  paintCtx.globalCompositeOperation = 'multiply';
+  paintCtx.fillStyle   = `rgb(${cr},${cg},${cb})`;
+  paintCtx.strokeStyle = `rgb(${cr},${cg},${cb})`;
+  paintCtx.lineWidth   = size * 0.1;
+  paintCtx.globalAlpha = 0.88;
+  paintCtx.translate(x, y);
+  paintCtx.scale(scale, scale);
+  _stampShape(stampType);
+
+  // Second slightly-offset pass at lower opacity for soft edge
+  paintCtx.globalAlpha = 0.22;
+  paintCtx.scale(1.12, 1.12);
+  _stampShape(stampType);
+
+  paintCtx.restore();
+
+  // Thin source-over pass for color pop in bright zones
+  paintCtx.save();
+  paintCtx.globalCompositeOperation = 'source-over';
+  paintCtx.fillStyle   = `rgba(${cr},${cg},${cb},0.28)`;
+  paintCtx.strokeStyle = `rgba(${cr},${cg},${cb},0.28)`;
+  paintCtx.lineWidth   = size * 0.1;
+  paintCtx.globalAlpha = 1;
+  paintCtx.translate(x, y);
+  paintCtx.scale(scale, scale);
+  _stampShape(stampType);
+  paintCtx.restore();
+
+  paintCtx.restore();
+}
+
+// Shared shape drawing used by all three stamp layers
+function _stampShape(stampType) {
+  switch(stampType) {
+    case 'heart':   drawHeart();   break;
+    case 'star':    drawStar();    break;
+    case 'sun':     drawSun();     break;
+    case 'clover':  drawSun();     break;
+    case 'smiley':  drawSmiley();  break;
+    case 'flower':  drawFlower();  break;
+    case 'x':       drawX();       break;
+    case 'spiral':  drawSpiral();  break;
+  }
+}
+
+function drawHeart() {
+  paintCtx.beginPath();
+  paintCtx.moveTo(0, 18);
+  paintCtx.bezierCurveTo(-18, 8, -26, -4, -26, -14);
+  paintCtx.bezierCurveTo(-26, -26, -12, -28, 0, -16);
+  paintCtx.bezierCurveTo(12, -28, 26, -26, 26, -14);
+  paintCtx.bezierCurveTo(26, -4, 18, 8, 0, 18);
+  paintCtx.closePath();
+  paintCtx.fill();
+}
+
+function drawStar() {
+  const spikes = 5, outerR = 20, innerR = 9;
+  paintCtx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i * Math.PI) / spikes - Math.PI / 2;
+    if (i === 0) paintCtx.moveTo(Math.cos(a)*r, Math.sin(a)*r);
+    else         paintCtx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+  }
+  paintCtx.closePath();
+  paintCtx.fill();
+}
+
+function drawSun() {
+  const rays = 12;
+  const outerR = 22;
+  const innerR = 12;
+
+  paintCtx.beginPath();
+  for (let i = 0; i < rays * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i * Math.PI) / rays - Math.PI / 2;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) paintCtx.moveTo(px, py);
+    else paintCtx.lineTo(px, py);
+  }
+  paintCtx.closePath();
+  paintCtx.fill();
+
+  paintCtx.beginPath();
+  paintCtx.arc(0, 0, 10, 0, Math.PI * 2);
+  paintCtx.fill();
+}
+
+function drawSmiley() {
+  // Face
+  paintCtx.beginPath();
+  paintCtx.arc(0, 0, 20, 0, 2 * Math.PI);
+  paintCtx.fill();
+  // Eyes
+  paintCtx.save();
+  paintCtx.fillStyle = '#000';
+  paintCtx.globalAlpha = 1;
+  paintCtx.shadowBlur = 0;
+  paintCtx.beginPath();
+  paintCtx.arc(-7, -6, 3, 0, 2 * Math.PI);
+  paintCtx.fill();
+  paintCtx.beginPath();
+  paintCtx.arc(7, -6, 3, 0, 2 * Math.PI);
+  paintCtx.fill();
+  // Mouth
+  paintCtx.strokeStyle = '#000';
+  paintCtx.lineWidth = 2.5;
+  paintCtx.beginPath();
+  paintCtx.arc(0, 4, 9, 0.15, Math.PI - 0.15);
+  paintCtx.stroke();
+  paintCtx.restore();
+}
+
+function drawFlower() {
+  // 6 petals
+  for (let i = 0; i < 6; i++) {
+    paintCtx.save();
+    paintCtx.rotate((i * Math.PI) / 3);
+    paintCtx.beginPath();
+    paintCtx.ellipse(0, -13, 5, 10, 0, 0, 2 * Math.PI);
+    paintCtx.fill();
+    paintCtx.restore();
+  }
+  // Centre circle
+  paintCtx.save();
+  paintCtx.fillStyle = '#fff';
+  paintCtx.shadowBlur = 0;
+  paintCtx.globalAlpha = 1;
+  paintCtx.beginPath();
+  paintCtx.arc(0, 0, 7, 0, 2 * Math.PI);
+  paintCtx.fill();
+  paintCtx.restore();
+}
+
+function drawX() {
+  paintCtx.lineCap = 'round';
+  paintCtx.lineWidth = 4;
+  paintCtx.beginPath();
+  paintCtx.moveTo(-14, -14);
+  paintCtx.lineTo(14, 14);
+  paintCtx.moveTo(14, -14);
+  paintCtx.lineTo(-14, 14);
+  paintCtx.stroke();
+}
+
+function drawSpiral() {
+  paintCtx.lineCap = 'round';
+  paintCtx.lineJoin = 'round';
+  paintCtx.lineWidth = 3.5;
+  paintCtx.beginPath();
+  const turns = 3;
+  for (let i = 0; i <= turns * Math.PI * 2; i += Math.PI / 24) {
+    const radius = (i / (turns * Math.PI * 2)) * 20;
+    const x = Math.cos(i) * radius;
+    const y = Math.sin(i) * radius;
+    if (i === 0) paintCtx.moveTo(x, y);
+    else paintCtx.lineTo(x, y);
+  }
+  paintCtx.stroke();
+}
+
+// ── CURSOR LOOP ──────────────────────────────────────────────
+function drawCursors(){
+  cursorCtx.clearRect(0, 0, W, H);
+  frame++;
+
+  Object.values(brushes).forEach(b => {
+    const x   = b.nx || b.x * W;
+    const y   = b.ny || b.y * H;
+    const col = b.color || '#fff';
+    const r   = (b.brushSize || 18) * 0.5;
+    const pulse = Math.sin(frame * 0.08) * 0.3 + 0.7;
+
+    // Outer ring
+    cursorCtx.save();
+    cursorCtx.strokeStyle = col;
+    cursorCtx.lineWidth   = 1.5;
+    cursorCtx.globalAlpha = b.painting ? 0.9 : 0.6 * pulse; // More visible when not painting
+    cursorCtx.shadowColor = col;
+    cursorCtx.shadowBlur  = b.painting ? 20 : 12; // Slightly more glow when not painting
+    cursorCtx.beginPath();
+    cursorCtx.arc(x, y, r + 6, 0, Math.PI * 2);
+    cursorCtx.stroke();
+
+    // Inner dot
+    cursorCtx.globalAlpha = b.painting ? 1 : 0.7 * pulse; // More visible when not painting
+    cursorCtx.fillStyle   = col;
+    cursorCtx.shadowBlur  = b.painting ? 30 : 10;
+    cursorCtx.beginPath();
+    cursorCtx.arc(x, y, r * 0.35, 0, Math.PI * 2);
+    cursorCtx.fill();
+
+    // Name label
+    cursorCtx.globalAlpha = 0.7;
+    cursorCtx.shadowBlur  = 0;
+    cursorCtx.font        = `10px monospace`;
+    cursorCtx.textAlign   = 'center';
+    cursorCtx.textBaseline= 'bottom';
+    cursorCtx.fillStyle   = col;
+    cursorCtx.fillText(b.name || '', x, y - r - 10);
+
+    cursorCtx.restore();
+  });
+
+  requestAnimationFrame(drawCursors);
+}
+drawCursors();
+
+// ── PAINTER LIST UI ──────────────────────────────────────────
+function updatePainterList(list){
+  const el  = document.getElementById('painter-list');
+  const cnt = document.getElementById('painter-count');
+  cnt.textContent = `${list.length} PAINTER${list.length !== 1 ? 'S' : ''}`;
+  el.innerHTML = list.map(p =>
+    `<div class="painter-tag" style="color:${p.color};border-color:${p.color}">${p.name}</div>`
+  ).join('');
+}
+
+// ── URL DISPLAY ──────────────────────────────────────────────
+fetch('/config').then(r => r.json()).then(config => {
+  const url = `http://${config.ip}:${config.port}/controller.html`;
+  document.getElementById('url-display').textContent = url;
+}).catch(() => {
+  // Fallback to localhost
+  const url = window.location.origin + '/controller.html';
+  document.getElementById('url-display').textContent = url;
+});
+
+// ── CLEAR CANVAS ──────────────────────────────────────────────
+// Clear is triggered from the controller, not from index.html directly
+// (no clear button exists on the display screen)
+</script>
+</body>
+</html>

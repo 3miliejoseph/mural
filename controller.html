@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+  <title>MURAL — Brush</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{width:100%;height:100%;background:#0a0a0a;overflow:hidden;font-family:monospace;color:#fff;touch-action:manipulation;user-select:none;overscroll-behavior:none}
+
+    /* ── JOIN SCREEN ── */
+    #join-screen{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;gap:24px;text-align:center}
+    h1{font-size:18vw;font-weight:bold;letter-spacing:4px}
+    .sub{font-size:3.5vw;letter-spacing:3px;color:rgba(255,255,255,0.3)}
+    input[type=text]{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#fff;font-family:monospace;font-size:5vw;padding:14px 18px;text-align:center;letter-spacing:2px;outline:none;width:100%;max-width:320px}
+    input[type=text]:focus{border-color:rgba(255,255,255,0.4)}
+    input[type=text]::placeholder{color:rgba(255,255,255,0.2)}
+    button{background:none;border:2px solid currentColor;border-radius:8px;font-family:monospace;font-size:5vw;letter-spacing:3px;padding:14px;cursor:pointer;width:100%;max-width:320px;transition:all .15s}
+    button:active{transform:scale(.97);background:rgba(255,255,255,0.06)}
+    #join-btn{color:#fff}
+    #permission-btn{display:none;color:#fff;touch-action:manipulation}
+
+    /* ── BRUSH SCREEN ── */
+    #brush-screen{width:100%;height:100%;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:16px 24px 24px;text-align:center;gap:10px}
+
+    #header-row{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
+    #color-swatch{width:10vw;height:10vw;max-width:36px;max-height:36px;border-radius:50%;border:3px solid rgba(255,255,255,0.15);flex-shrink:0}
+    #painter-name{font-size:3.2vw;letter-spacing:3px;color:rgba(255,255,255,0.45);text-transform:uppercase;max-width:calc(100% - 56px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+
+    #mini-wrap{position:relative;width:100%;height:88px;max-width:320px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);overflow:hidden;background:rgba(255,255,255,0.02);flex-shrink:0;touch-action:none;cursor:grab}
+    #mini-wrap:active{cursor:grabbing;background:rgba(255,255,255,0.06)}
+    #mini-canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+    #mini-dot{width:10px;height:10px;border-radius:50%;position:absolute;transform:translate(-50%,-50%);top:50%;left:50%;pointer-events:none}
+    #mini-label{position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:2vw;letter-spacing:2px;color:rgba(255,255,255,0.18)}
+
+    #status-text{font-size:3.2vw;letter-spacing:2px;color:rgba(255,255,255,0.3);min-height:20px}
+
+    /* Big HOLD button */
+    #hold-btn{
+      width:60vw;height:60vw;max-width:240px;max-height:240px;
+      border-radius:50%;border:3px solid #fff;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      font-family:monospace;font-size:5vw;letter-spacing:3px;
+      cursor:pointer;transition:background .1s,transform .1s,box-shadow .1s;
+      flex-shrink:0;gap:6px;color:#fff;
+      -webkit-user-select:none;user-select:none;
+      touch-action:none;
+    }
+    #hold-btn .btn-icon{font-size:10vw;line-height:1;pointer-events:none;display:flex;align-items:center;justify-content:center;min-height:44px}
+    #hold-btn .btn-icon canvas{width:44px;height:44px;display:block}
+    #hold-btn span:not(.btn-icon){pointer-events:none}
+    #hold-btn.active{transform:scale(.95)}
+
+    #bottom-row{display:flex;gap:8px;width:100%;max-width:320px}
+    #bottom-row button{flex:1;padding:10px 4px;border-radius:10px;font-size:3vw;letter-spacing:1px;border:2px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.5);width:auto;max-width:none}
+
+    #size-row{display:flex;align-items:center;gap:10px;width:100%;max-width:320px}
+    #size-row label{font-size:3vw;letter-spacing:2px;color:rgba(255,255,255,0.25);min-width:48px}
+    input[type=range]{flex:1;height:4px;border-radius:2px;cursor:pointer}
+
+    #color-row{display:none;flex-direction:column;gap:8px;width:100%;max-width:320px;align-items:flex-start}
+    #color-row label{font-size:3vw;letter-spacing:2px;color:rgba(255,255,255,0.25)}
+    #color-picker{display:flex;gap:8px;flex-wrap:wrap}
+    .color-btn{width:32px;height:32px;border-radius:50%;border:2px solid rgba(255,255,255,0.3);cursor:pointer;transition:all .1s;padding:0;max-width:32px}
+    .color-btn.active{border-color:#fff;border-width:3px;box-shadow:0 0 8px rgba(255,255,255,0.6)}
+
+    #stamp-row{display:none;flex-direction:column;gap:8px;width:100%;max-width:320px;align-items:flex-start}
+    #stamp-row label{font-size:3vw;letter-spacing:2px;color:rgba(255,255,255,0.25)}
+    #stamp-picker{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;width:100%}
+    .stamp-btn{width:100%;height:36px;border-radius:8px;border:2px solid rgba(255,255,255,0.3);cursor:pointer;transition:all .1s;font-size:18px;background:none;color:#fff;padding:0;max-width:none;display:flex;align-items:center;justify-content:center}
+    .stamp-icon{width:22px;height:22px;display:block;pointer-events:none}
+    .stamp-btn.active{border-color:#fff;border-width:3px;box-shadow:0 0 8px rgba(255,255,255,0.6);background:rgba(255,255,255,0.15)}
+  </style>
+</head>
+<body>
+
+<!-- JOIN SCREEN -->
+<div id="join-screen">
+  <h1>MURAL</h1>
+  <p class="sub">COMMUNITY CANVAS</p>
+  <input id="name-input" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="off"/>
+  <button id="join-btn" onclick="joinMural()">JOIN →</button>
+  <button id="permission-btn" onclick="grantPermission()">ALLOW MOTION →</button>
+</div>
+
+<!-- BRUSH SCREEN -->
+<div id="brush-screen">
+  <div id="header-row">
+    <div id="color-swatch"></div>
+    <div id="painter-name"></div>
+  </div>
+
+  <div id="mini-wrap">
+    <canvas id="mini-canvas"></canvas>
+    <div id="mini-dot"></div>
+    <div id="mini-label">BRUSH POSITION</div>
+  </div>
+
+  <div id="status-text">CONNECTING…</div>
+
+  <!-- THE HOLD BUTTON -->
+  <div id="hold-btn">
+    <span class="btn-icon">🖌️</span>
+    <span>HOLD</span>
+  </div>
+
+  <div id="bottom-row">
+    <button onclick="toggleColorPicker()">🎨 COLOR</button>
+    <button onclick="toggleStampPicker()">⭐ STAMP</button>
+    <button onclick="undoCanvas()">↩ UNDO</button>
+  </div>
+
+  <div id="size-row">
+    <label>SIZE</label>
+    <input type="range" id="brush-size" min="4" max="60" value="18" oninput="brushSize=+this.value"/>
+  </div>
+
+  <div id="color-row">
+    <label>COLOR</label>
+    <div id="color-picker">
+      <button class="color-btn" data-color="#00f0ff" style="background:#00f0ff"></button>
+      <button class="color-btn" data-color="#ff00aa" style="background:#ff00aa"></button>
+      <button class="color-btn" data-color="#ff6600" style="background:#ff6600"></button>
+      <button class="color-btn" data-color="#aa44ff" style="background:#aa44ff"></button>
+      <button class="color-btn" data-color="#ffdd00" style="background:#ffdd00"></button>
+      <button class="color-btn" data-color="#00ffaa" style="background:#00ffaa"></button>
+      <button class="color-btn" data-color="#ff4455" style="background:#ff4455"></button>
+      <button class="color-btn" data-color="#ffffff" style="background:#ffffff"></button>
+      <button class="color-btn" data-color="#ff8800" style="background:#ff8800"></button>
+      <button class="color-btn" data-color="#44aaff" style="background:#44aaff"></button>
+      <button class="color-btn" data-color="#ff66cc" style="background:#ff66cc"></button>
+      <button class="color-btn" data-color="#88ff44" style="background:#88ff44"></button>
+      <button class="color-btn" data-color="#7700cc" style="background:#7700cc"></button>
+      <button class="color-btn" data-color="#006633" style="background:#006633"></button>
+      <button class="color-btn" data-color="#ffaaaa" style="background:#ffaaaa"></button>
+      <button class="color-btn" data-color="#000000" style="background:#000000;border-color:rgba(255,255,255,0.5)"></button>
+    </div>
+  </div>
+
+  <div id="stamp-row">
+    <label>STAMPS</label>
+    <div id="stamp-picker">
+      <button class="stamp-btn" data-stamp="heart"></button>
+      <button class="stamp-btn" data-stamp="star"></button>
+      <button class="stamp-btn" data-stamp="sun"></button>
+      <button class="stamp-btn" data-stamp="smiley"></button>
+      <button class="stamp-btn" data-stamp="flower"></button>
+      <button class="stamp-btn" data-stamp="x"></button>
+      <button class="stamp-btn" data-stamp="spiral"></button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+socket.on('connect',       () => console.log('Socket connected:', socket.id));
+socket.on('connect_error', e  => console.error('Socket error:', e));
+
+// ── STATE ─────────────────────────────────────────────────────
+let myColor       = '#fff';
+let myName        = '';
+let joined        = false;
+let drawing       = false;
+let brushSize     = 18;
+let motionGranted = false;
+
+let brushX = 0.5;
+let brushY = 0.5;
+
+// IMU state
+let velX = 0, velY = 0;
+let gravX = 0, gravY = 0, gravZ = -9.8;
+let stillCount  = 0;
+let lastIMUTime = null;
+const GRAVITY_ALPHA = 0.85;
+const STILL_THRESH  = 0.5;
+const VEL_DAMP      = 0.86;
+const POS_SCALE     = 0.00055;
+const DRIFT_SPEED   = 0.004;
+const STILL_FRAMES  = 25;
+
+const miniCanvas = document.getElementById('mini-canvas');
+const miniCtx    = miniCanvas.getContext('2d');
+let MC = 0;
+
+function setupMiniCanvas() {
+  const wrap = document.getElementById('mini-wrap');
+  miniCanvas.width  = wrap.offsetWidth;
+  miniCanvas.height = wrap.offsetHeight;
+  MC = miniCanvas.width;
+  miniCtx.fillStyle = '#0a0a0a';
+  miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+}
+
+// ── JOIN ──────────────────────────────────────────────────────
+function joinMural() {
+  myName = document.getElementById('name-input').value.trim() || 'PAINTER';
+
+  if (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    fetch('/next-color')
+      .then(r => r.json())
+      .then(({ color }) => setPermissionButtonColor(color))
+      .catch(() => setPermissionButtonColor('#fff'));
+    // iOS 13+: need a second button tap for permission
+    document.getElementById('join-btn').style.display       = 'none';
+    document.getElementById('permission-btn').style.display = 'block';
+  } else if (typeof DeviceMotionEvent !== 'undefined') {
+    motionGranted = true;
+    socket.emit('join', { name: myName });
+    startMotion();
+  } else {
+    socket.emit('join', { name: myName });
+    // touch mode wired after assigned
+  }
+}
+
+async function grantPermission() {
+  try {
+    const res = await DeviceMotionEvent.requestPermission();
+    motionGranted = (res === 'granted');
+  } catch(e) {
+    motionGranted = false;
+  }
+  socket.emit('join', { name: myName });
+  if (motionGranted) startMotion();
+}
+
+document.getElementById('name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') joinMural();
+});
+
+// ── ASSIGNED ─────────────────────────────────────────────────
+socket.on('assigned', ({ color, name }) => {
+  console.log('assigned:', color, name);
+  myColor = color;
+  myName  = name;
+  joined  = true;
+
+  document.getElementById('join-screen').style.display  = 'none';
+  document.getElementById('brush-screen').style.display = 'flex';
+
+  applyColor(color);
+  setupMiniCanvas();
+  setupColorPicker();
+  setupStampPicker();
+  wireHoldButton();
+  wireMiniMapDrag();
+  startSendLoop();
+
+  setStatus(motionGranted ? 'DRAG BRUSH POSITION · DRAG CIRCLE TO PAINT' : 'DRAG BRUSH POSITION · DRAG CIRCLE TO PAINT');
+});
+
+socket.on('full', () => {
+  alert('The mural is full! (20 painters max)');
+  document.getElementById('join-btn').style.display       = 'block';
+  document.getElementById('permission-btn').style.display = 'none';
+});
+
+// ── STAMP STATE ───────────────────────────────────────────────
+let selectedStamp = null; // null = paint mode, string = stamp mode
+
+// ── APPLY COLOR ───────────────────────────────────────────────
+function applyColor(c) {
+  myColor = c;
+  const sw = document.getElementById('color-swatch');
+  sw.style.background = c;
+  sw.style.boxShadow  = `0 0 30px ${c}66`;
+  const painterName = document.getElementById('painter-name');
+  painterName.textContent = myName;
+  painterName.style.color = c;
+  document.getElementById('hold-btn').style.color        = c;
+  document.getElementById('hold-btn').style.borderColor  = c;
+  document.getElementById('mini-dot').style.background   = c;
+  document.getElementById('mini-dot').style.boxShadow    = `0 0 14px ${c}`;
+  setPermissionButtonColor(c);
+}
+
+function setPermissionButtonColor(c) {
+  const btn = document.getElementById('permission-btn');
+  btn.style.color = c;
+  btn.style.borderColor = c;
+  btn.style.background = `${c}18`;
+  btn.style.boxShadow = `0 0 12px ${c}33`;
+}
+
+let lastTouchEndAt = 0;
+
+function preventViewportZoom() {
+  document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', e => {
+    const now = performance.now();
+    if (now - lastTouchEndAt < 300) e.preventDefault();
+    lastTouchEndAt = now;
+  }, { passive: false });
+}
+
+preventViewportZoom();
+
+// ── HOLD BUTTON — paint or stamp only, never moves brush ─────
+const SKY_RATIO = 0.18;
+
+function wireHoldButton() {
+  const btn = document.getElementById('hold-btn');
+  let lastX = 0;
+  let lastY = 0;
+  let downAt = 0;
+  let moved = false;
+  let lastStampTapAt = 0;
+
+  function moveBrushBy(dx, dy) {
+    brushX = Math.max(0.01, Math.min(0.99, brushX + dx / window.innerWidth));
+    brushY = Math.max(0.01, Math.min(0.99, brushY + dy / window.innerHeight));
+    updateMiniDot();
+  }
+
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    lastX = e.clientX;
+    lastY = e.clientY;
+    downAt = performance.now();
+    moved = false;
+
+    if (!selectedStamp) {
+      drawing = true;
+      btn.classList.add('active');
+      btn.style.background = myColor + '22';
+      setStatus('PAINTING ●');
+    }
+  }, { passive: false });
+
+  btn.addEventListener('pointermove', e => {
+    if (!(e.buttons & 1)) return;
+    e.preventDefault();
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 1.5) moved = true;
+    moveBrushBy(dx * 2.2, dy * 2.2);
+    lastX = e.clientX;
+    lastY = e.clientY;
+  }, { passive: false });
+
+  btn.addEventListener('pointerup', e => {
+    e.preventDefault();
+
+    if (selectedStamp) {
+      const elapsed = performance.now() - downAt;
+      if (!moved && elapsed < 320) {
+        const now = performance.now();
+        if (now - lastStampTapAt < 320) {
+          selectedStamp = null;
+          document.querySelectorAll('.stamp-btn').forEach(b => b.classList.remove('active'));
+          updateHoldBtn();
+          setStatus('DRAG BRUSH POSITION · DRAG CIRCLE TO PAINT');
+          lastStampTapAt = 0;
+          return;
+        }
+        lastStampTapAt = now;
+        const screenY = SKY_RATIO + brushY * (1 - SKY_RATIO);
+        socket.emit('burst', { x: brushX, y: screenY, size: brushSize * 2, stamp: selectedStamp });
+        btn.style.transform = 'scale(0.95)';
+        btn.style.background = myColor + '33';
+        setTimeout(() => { btn.style.transform = ''; btn.style.background = ''; }, 180);
+      }
+    }
+
+    drawing = false;
+    btn.classList.remove('active');
+    btn.style.background = '';
+    setStatus(selectedStamp
+      ? `STAMP: ${selectedStamp.toUpperCase()} · TAP TO PLACE · DOUBLE-TAP TO BRUSH`
+      : 'DRAG BRUSH POSITION · DRAG CIRCLE TO PAINT');
+  }, { passive: false });
+
+  btn.addEventListener('pointercancel', e => {
+    drawing = false;
+    btn.classList.remove('active');
+    btn.style.background = '';
+  });
+}
+
+// ── MINI MAP DRAG — move brush directly in BRUSH POSITION ─────
+function wireMiniMapDrag() {
+  const pad = document.getElementById('mini-wrap');
+  let lastX = 0, lastY = 0, active = false;
+
+  pad.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    pad.setPointerCapture(e.pointerId);
+    active = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    pad.style.background = 'rgba(255,255,255,0.10)';
+  }, { passive: false });
+
+  pad.addEventListener('pointermove', e => {
+    if (!active) return;
+    e.preventDefault();
+    const dx = (e.clientX - lastX) / window.innerWidth;
+    const dy = (e.clientY - lastY) / window.innerHeight;
+    brushX = Math.max(0.01, Math.min(0.99, brushX + dx * 5));
+    brushY = Math.max(0.01, Math.min(0.99, brushY + dy * 5));
+    updateMiniDot();
+    lastX = e.clientX;
+    lastY = e.clientY;
+  }, { passive: false });
+
+  pad.addEventListener('pointerup',     e => { active = false; pad.style.background = ''; });
+  pad.addEventListener('pointercancel', e => { active = false; pad.style.background = ''; });
+}
+
+function setStatus(t) {
+  document.getElementById('status-text').textContent = t;
+}
+
+// ── IMU ENGINE ────────────────────────────────────────────────
+function startMotion() {
+  window.addEventListener('devicemotion', e => {
+    if (!joined) return;
+    const now = performance.now();
+    const dt  = lastIMUTime ? Math.min((now - lastIMUTime) / 1000, 0.05) : 0.016;
+    lastIMUTime = now;
+
+    const raw = e.accelerationIncludingGravity;
+    if (!raw) return;
+    const ax = raw.x || 0, ay = raw.y || 0, az = raw.z || 0;
+
+    gravX = GRAVITY_ALPHA * gravX + (1 - GRAVITY_ALPHA) * ax;
+    gravY = GRAVITY_ALPHA * gravY + (1 - GRAVITY_ALPHA) * ay;
+    gravZ = GRAVITY_ALPHA * gravZ + (1 - GRAVITY_ALPHA) * az;
+
+    const linX = ax - gravX;
+    const linY = ay - gravY;
+    const mag  = Math.sqrt(linX * linX + linY * linY);
+
+    stillCount = mag < STILL_THRESH ? stillCount + 1 : 0;
+
+    if (mag > STILL_THRESH * 0.4) {
+      velX += linX * dt;
+      velY += linY * dt;
+    }
+    velX *= VEL_DAMP;
+    velY *= VEL_DAMP;
+
+    brushX += velX * POS_SCALE;
+    brushY -= velY * POS_SCALE;
+
+    if (stillCount > STILL_FRAMES) {
+      brushX += (0.5 - brushX) * DRIFT_SPEED;
+      brushY += (0.5 - brushY) * DRIFT_SPEED;
+      velX   *= 0.9;
+      velY   *= 0.9;
+    }
+
+    brushX = Math.max(0.01, Math.min(0.99, brushX));
+    brushY = Math.max(0.01, Math.min(0.99, brushY));
+    updateMiniDot();
+  }, true);
+}
+
+// ── MINI MAP ──────────────────────────────────────────────────
+function updateMiniDot() {
+  const dot  = document.getElementById('mini-dot');
+  const wrap = document.getElementById('mini-wrap');
+  dot.style.left = (brushX * wrap.offsetWidth)  + 'px';
+  dot.style.top  = (brushY * wrap.offsetHeight) + 'px';
+}
+
+// ── SEND LOOP — 40 fps ────────────────────────────────────────
+function startSendLoop() {
+  setInterval(() => {
+    if (!joined) return;
+    const screenY = SKY_RATIO + brushY * (1 - SKY_RATIO);
+    socket.emit('tilt', { x: brushX, y: screenY, painting: drawing, brushSize });
+  }, 25);
+}
+
+// ── COLOR PICKER ──────────────────────────────────────────────
+function setupColorPicker() {
+  document.querySelectorAll('.color-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyColor(btn.dataset.color);
+      socket.emit('change_color', { color: btn.dataset.color });
+      document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+  const initial = document.querySelector(`.color-btn[data-color="${myColor}"]`);
+  if (initial) initial.classList.add('active');
+}
+
+// ── STAMP PICKER ──────────────────────────────────────────────
+function setupStampPicker() {
+  renderStampIcons();
+  document.querySelectorAll('.stamp-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (selectedStamp === btn.dataset.stamp) {
+        selectedStamp = null;
+        btn.classList.remove('active');
+        updateHoldBtn();
+        setStatus('DRAG BRUSH POSITION · DRAG CIRCLE TO PAINT');
+      } else {
+        selectedStamp = btn.dataset.stamp;
+        document.querySelectorAll('.stamp-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        updateHoldBtn();
+        setStatus(`STAMP: ${selectedStamp.toUpperCase()} · TAP CIRCLE TO PLACE · DOUBLE-TAP TO BRUSH`);
+      }
+    });
+  });
+}
+
+function renderStampIcons() {
+  document.querySelectorAll('.stamp-btn').forEach(btn => {
+    const stamp = btn.dataset.stamp;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'stamp-icon';
+    canvas.width = 44;
+    canvas.height = 44;
+    drawStampIcon(canvas, stamp);
+    btn.innerHTML = '';
+    btn.appendChild(canvas);
+  });
+}
+
+function drawStampIcon(canvas, stampType) {
+  const c = canvas.getContext('2d');
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.translate(canvas.width / 2, canvas.height / 2);
+  c.fillStyle = '#fff';
+  c.strokeStyle = '#fff';
+  c.lineWidth = 2.6;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  switch (stampType) {
+    case 'heart':
+      c.beginPath();
+      c.moveTo(0, 13);
+      c.bezierCurveTo(-13, 6, -19, -2, -19, -10);
+      c.bezierCurveTo(-19, -19, -9, -20, 0, -12);
+      c.bezierCurveTo(9, -20, 19, -19, 19, -10);
+      c.bezierCurveTo(19, -2, 13, 6, 0, 13);
+      c.closePath();
+      c.fill();
+      break;
+    case 'star': {
+      const spikes = 5;
+      const outerR = 16;
+      const innerR = 7.2;
+      c.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / spikes - Math.PI / 2;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fill();
+      break;
+    }
+    case 'sun': {
+      const rays = 12;
+      const outerR = 18;
+      const innerR = 10;
+      c.beginPath();
+      for (let i = 0; i < rays * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / rays - Math.PI / 2;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.arc(0, 0, 8, 0, Math.PI * 2);
+      c.fill();
+      break;
+    }
+    case 'smiley':
+      c.beginPath();
+      c.arc(0, 0, 16, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#000';
+      c.beginPath();
+      c.arc(-5.5, -4.5, 2.3, 0, Math.PI * 2);
+      c.fill();
+      c.beginPath();
+      c.arc(5.5, -4.5, 2.3, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#000';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 3, 7, 0.15, Math.PI - 0.15);
+      c.stroke();
+      break;
+    case 'flower':
+      for (let i = 0; i < 6; i++) {
+        c.save();
+        c.rotate((i * Math.PI) / 3);
+        c.beginPath();
+        c.ellipse(0, -10.5, 4, 8, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+      c.beginPath();
+      c.arc(0, 0, 5.5, 0, Math.PI * 2);
+      c.fill();
+      break;
+    case 'x':
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(-12, -12);
+      c.lineTo(12, 12);
+      c.moveTo(12, -12);
+      c.lineTo(-12, 12);
+      c.stroke();
+      break;
+    case 'spiral': {
+      c.lineWidth = 2.8;
+      c.beginPath();
+      const turns = 3;
+      for (let i = 0; i <= turns * Math.PI * 2; i += Math.PI / 24) {
+        const radius = (i / (turns * Math.PI * 2)) * 16;
+        const x = Math.cos(i) * radius;
+        const y = Math.sin(i) * radius;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+      break;
+    }
+  }
+}
+
+function createStampIconCanvas(stampType, size = 44) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  drawStampIcon(canvas, stampType);
+  return canvas;
+}
+
+function updateHoldBtn() {
+  const btn   = document.getElementById('hold-btn');
+  const icon  = btn.querySelector('.btn-icon');
+  const label = btn.querySelector('span:not(.btn-icon)');
+  if (selectedStamp) {
+    icon.textContent = '';
+    icon.appendChild(createStampIconCanvas(selectedStamp, 52));
+    label.textContent = 'TAP';
+  } else {
+    icon.textContent  = '🖌️';
+    label.textContent = 'HOLD';
+  }
+}
+
+// ── TOGGLE PICKERS ────────────────────────────────────────────
+function toggleColorPicker() {
+  const cr = document.getElementById('color-row');
+  const sr = document.getElementById('stamp-row');
+  sr.style.display = 'none';
+  cr.style.display = cr.style.display === 'flex' ? 'none' : 'flex';
+}
+
+function toggleStampPicker() {
+  const cr = document.getElementById('color-row');
+  const sr = document.getElementById('stamp-row');
+  cr.style.display = 'none';
+  sr.style.display = sr.style.display === 'flex' ? 'none' : 'flex';
+}
+
+// ── UNDO ──────────────────────────────────────────────────────
+function undoCanvas() {
+  socket.emit('undo');
+}
+</script>
+</body>
+</html>
