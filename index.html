@@ -11,15 +11,42 @@
     #cursor-layer{display:block;position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
 
     /* ── HUD — top bar ── */
-    #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px;pointer-events:none;z-index:10}
+    #hud{position:fixed;top:0;left:0;right:0;height:calc(18vh - 4px);display:flex;justify-content:space-between;align-items:flex-start;padding:14px 20px;pointer-events:none;z-index:10;overflow:hidden}
 
-    /* Title — sits in sky, dark text with strong shadow so it reads over clouds */
+    /* Title — brick block letters with graffiti sprayed across them */
     #title{
-      font-size:28px;font-weight:bold;letter-spacing:6px;
-      color:#1a2f4a;
+      position:relative;display:inline-block;
+      font-size:42px;font-weight:900;line-height:0.92;letter-spacing:4px;
+      font-family:"Arial Black","Impact",monospace;
+      color:transparent;
+      -webkit-text-stroke:1.2px #4b2e18;
+      background:
+        linear-gradient(180deg,#d58b53 0%,#bb693b 36%,#98532d 100%),
+        repeating-linear-gradient(180deg,transparent 0 12px,rgba(82,47,21,0.55) 12px 14px,transparent 14px 28px),
+        repeating-linear-gradient(90deg,rgba(255,255,255,0.12) 0 2px,transparent 2px 56px,rgba(82,47,21,0.5) 56px 58px,transparent 58px 116px);
+      -webkit-background-clip:text;
+      background-clip:text;
       text-shadow:
-        0 1px 0 rgba(255,255,255,0.6),
-        0 2px 8px rgba(255,255,255,0.5);
+        0 1px 0 rgba(255,255,255,0.18),
+        0 4px 10px rgba(0,0,0,0.28);
+    }
+    #title::after{
+      content:attr(data-title);
+      position:absolute;inset:0;
+      color:transparent;
+      background:
+        radial-gradient(circle at 13% 36%, rgba(0,240,255,0.92) 0 8%, transparent 9%),
+        radial-gradient(circle at 31% 68%, rgba(255,0,170,0.92) 0 7%, transparent 8%),
+        radial-gradient(circle at 58% 28%, rgba(255,221,0,0.88) 0 6%, transparent 7%),
+        radial-gradient(circle at 77% 62%, rgba(0,255,170,0.88) 0 7%, transparent 8%),
+        linear-gradient(112deg, transparent 11%, rgba(255,102,0,0.92) 18% 22%, transparent 28%),
+        linear-gradient(72deg, transparent 44%, rgba(255,68,85,0.9) 50% 54%, transparent 60%),
+        linear-gradient(180deg, transparent 72%, rgba(68,170,255,0.92) 79% 84%, transparent 90%);
+      -webkit-background-clip:text;
+      background-clip:text;
+      filter:drop-shadow(0 0 4px rgba(255,255,255,0.18));
+      opacity:0.95;
+      pointer-events:none;
     }
     #painter-count{
       font-size:11px;letter-spacing:2px;margin-top:4px;
@@ -28,9 +55,9 @@
     }
 
     /* Painter tags — right side of HUD, also in sky area */
-    #painter-list{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+    #painter-list{display:grid;grid-auto-flow:column;grid-template-rows:repeat(10,min-content);grid-auto-columns:max-content;column-gap:8px;row-gap:4px;justify-content:end;align-content:start;max-height:100%;overflow:hidden}
     .painter-tag{
-      font-size:11px;letter-spacing:2px;padding:4px 10px;
+      font-size:9px;letter-spacing:1.5px;padding:3px 8px;
       border-radius:20px;border:1px solid currentColor;
       background:rgba(255,255,255,0.25);
       text-shadow:0 1px 3px rgba(0,0,0,0.3);
@@ -82,7 +109,7 @@
     }
     #clear-btn:hover{background:rgba(0,0,0,0.6);color:#fff}
     #save-btn{
-      position:fixed;bottom:20px;left:100px;z-index:10;
+      position:fixed;bottom:20px;left:170px;z-index:10;
       pointer-events:auto;cursor:pointer;
       background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.25);
       color:rgba(255,255,255,0.85);font-family:monospace;
@@ -102,7 +129,7 @@
 
 <div id="hud">
   <div>
-    <div id="title">MURAL</div>
+    <div id="title" data-title="MURAL">MURAL</div>
     <div id="painter-count" style="margin-top:4px">0 PAINTERS</div>
   </div>
   <div id="painter-list"></div>
@@ -118,8 +145,8 @@
   <span id="url-display"></span>
 </div>
 
-<button id="clear-btn" onclick="localClear()">🗑 CLEAR</button>
-<button id="save-btn" onclick="saveMural()">💾 SAVE</button>
+<button id="clear-btn" onclick="localClear()"> CLEAR CANVAS</button>
+<button id="save-btn" onclick="saveMural()">↓ SAVE</button>
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -130,6 +157,15 @@ const cursorCanvas = document.getElementById('cursor-layer');
 const cursorCtx    = cursorCanvas.getContext('2d');
 
 let W, H;
+let wallPaintTopY = 0;
+const WALL_PAINT_TOP_OFFSET = 16.5;
+
+function applyWallClip(ctx) {
+  if (!Number.isFinite(wallPaintTopY)) return;
+  ctx.beginPath();
+  ctx.rect(0, wallPaintTopY, W, H - wallPaintTopY);
+  ctx.clip();
+}
 
 function drawWallTexture() {
   const SKY_H = Math.round(H * 0.18);
@@ -195,9 +231,9 @@ function drawWallTexture() {
         [ 0.00,  0.06,  0.65, 0.08, 0.28],
       ]
     },
-    // Cloud E — small puff, far left, mid-height
+    // Cloud E — lowered to avoid left HUD block.
     {
-      x: W * 0.06, y: SKY_H * 0.45, w: W * 0.055,
+      x: W * 0.06, y: SKY_H * 0.72, w: W * 0.055,
       blobs: [
         [ 0.00,  0.00,  0.46, 0.20, 0.80],
         [ 0.26, -0.14,  0.28, 0.16, 0.72],
@@ -236,6 +272,7 @@ function drawWallTexture() {
   const BW = 92, BH = 38, MORTAR = 5;
   const topCols = Math.ceil(W / (BW + MORTAR)) + 2;
   const brickTops = Array.from({length: topCols}, () => SKY_H + Math.round(Math.random() * 18));
+  wallPaintTopY = Math.max(SKY_H, Math.max(...brickTops) - WALL_PAINT_TOP_OFFSET);
 
   paintCtx.fillStyle = '#5c3a1e';
   paintCtx.beginPath();
@@ -252,6 +289,20 @@ function drawWallTexture() {
   paintCtx.lineTo(W, H);
   paintCtx.closePath();
   paintCtx.fill();
+
+  // Reinforce the straight paint boundary so the wall/sky divide reads clearly.
+  const edgeY = Math.round(wallPaintTopY) + 0.5;
+  paintCtx.strokeStyle = 'rgba(242,228,205,0.55)';
+  paintCtx.lineWidth = 1;
+  paintCtx.beginPath();
+  paintCtx.moveTo(0, edgeY - 0.5);
+  paintCtx.lineTo(W, edgeY - 0.5);
+  paintCtx.stroke();
+  paintCtx.strokeStyle = 'rgba(56,34,18,0.48)';
+  paintCtx.beginPath();
+  paintCtx.moveTo(0, edgeY + 0.5);
+  paintCtx.lineTo(W, edgeY + 0.5);
+  paintCtx.stroke();
 
   // ── Base mortar colour ────────────────────────────────────
   paintCtx.fillStyle = '#5c3a1e';
@@ -353,7 +404,7 @@ function localClear() {
 
 function saveMural() {
   const btn = document.getElementById('save-btn');
-  btn.textContent = '⏳ SAVING…';
+  btn.textContent = '↓ SAVING...';
   btn.classList.add('saving');
 
   // Composite: wall texture canvas + paint strokes into one offscreen canvas
@@ -364,6 +415,8 @@ function saveMural() {
 
   // 1. Draw the wall/sky background from the paint canvas (which holds drawWallTexture)
   ctx.drawImage(paintCanvas, 0, 0);
+
+  drawExportHud(ctx);
 
   // 2. Overlay paint strokes (already on same paintCanvas — already included above)
   // paintCanvas holds both wall texture and strokes, so one drawImage is enough.
@@ -381,16 +434,144 @@ function saveMural() {
 
     btn.textContent = '✓ SAVED';
     setTimeout(() => {
-      btn.textContent = '💾 SAVE';
+      btn.textContent = '↓ SAVE';
       btn.classList.remove('saving');
     }, 2000);
   }, 'image/png');
+}
+
+function drawExportHud(ctx) {
+  const title = document.getElementById('title').textContent.trim();
+  const painterCount = document.getElementById('painter-count').textContent.trim();
+  const tags = currentPainters.slice(0, 20);
+
+  ctx.save();
+  ctx.textBaseline = 'top';
+  drawExportGraffitiTitle(ctx, title, 20, 14);
+
+  ctx.font = '11px monospace';
+  ctx.fillStyle = '#1e3a5a';
+  ctx.fillText(painterCount, 22, 64);
+
+  const cols = [tags.slice(0, 10), tags.slice(10, 20)];
+  cols.forEach((col, colIndex) => {
+    let tagY = 14;
+    col.forEach(painter => {
+      const label = painter.name || '';
+      const textWidth = ctx.measureText(label).width;
+      const tagWidth = Math.ceil(textWidth + 20);
+      const tagHeight = 20;
+      const offset = colIndex * (tagWidth + 8);
+      const tagX = W - 20 - tagWidth - offset;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      roundRect(ctx, tagX, tagY, tagWidth, tagHeight, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = painter.color;
+      ctx.lineWidth = 1;
+      roundRect(ctx, tagX + 0.5, tagY + 0.5, tagWidth - 1, tagHeight - 1, 9.5);
+      ctx.stroke();
+
+      ctx.fillStyle = painter.color;
+      ctx.fillText(label, tagX + 10, tagY + 5);
+      tagY += tagHeight + 4;
+    });
+  });
+
+  ctx.restore();
+}
+
+function drawExportGraffitiTitle(ctx, title, x, y) {
+  const fontSize = 42;
+  const padding = 14;
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  ctx.textBaseline = 'top';
+  const titleWidth = Math.ceil(ctx.measureText(title).width);
+  const titleHeight = 42;
+  ctx.restore();
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = titleWidth + padding * 2;
+  offscreen.height = titleHeight + padding * 2;
+  const off = offscreen.getContext('2d');
+
+  off.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  off.textBaseline = 'top';
+  off.fillStyle = '#000';
+  off.fillText(title, padding, padding);
+
+  off.globalCompositeOperation = 'source-in';
+  const titleFill = off.createLinearGradient(0, padding, 0, padding + titleHeight);
+  titleFill.addColorStop(0, '#d58b53');
+  titleFill.addColorStop(0.36, '#bb693b');
+  titleFill.addColorStop(1, '#98532d');
+  off.fillStyle = titleFill;
+  off.fillRect(0, 0, offscreen.width, offscreen.height);
+
+  off.globalCompositeOperation = 'source-atop';
+  const graffiti = [
+    ['rgba(0,240,255,0.92)', padding + titleWidth * 0.14, padding + titleHeight * 0.34, 6],
+    ['rgba(255,0,170,0.92)', padding + titleWidth * 0.32, padding + titleHeight * 0.68, 5],
+    ['rgba(255,221,0,0.9)', padding + titleWidth * 0.58, padding + titleHeight * 0.26, 5],
+    ['rgba(0,255,170,0.88)', padding + titleWidth * 0.77, padding + titleHeight * 0.62, 5],
+  ];
+  for (const [color, gx, gy, radius] of graffiti) {
+    off.fillStyle = color;
+    off.beginPath();
+    off.arc(gx, gy, radius, 0, Math.PI * 2);
+    off.fill();
+  }
+  off.strokeStyle = 'rgba(255,102,0,0.92)';
+  off.lineWidth = 3;
+  off.beginPath();
+  off.moveTo(padding + titleWidth * 0.16, padding + titleHeight * 0.28);
+  off.lineTo(padding + titleWidth * 0.31, padding + titleHeight * 0.40);
+  off.stroke();
+  off.strokeStyle = 'rgba(68,170,255,0.9)';
+  off.beginPath();
+  off.moveTo(padding + titleWidth * 0.44, padding + titleHeight * 0.78);
+  off.lineTo(padding + titleWidth * 0.63, padding + titleHeight * 0.70);
+  off.stroke();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 4;
+  ctx.drawImage(offscreen, x - padding, y - padding);
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Arial Black, Impact, monospace`;
+  ctx.textBaseline = 'top';
+  ctx.strokeStyle = '#4b2e18';
+  ctx.lineWidth = 1.5;
+  ctx.strokeText(title, x, y);
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.strokeText(title, x, y + 1);
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
 }
 
 // ── STATE ────────────────────────────────────────────────────
 const brushes     = {};   // { id: { color, x, y, px, py, painting, brushSize } }
 const burstQueue  = [];
 let   frame       = 0;
+let   currentPainters = [];
 
 // ── SOCKET ───────────────────────────────────────────────────
 const socket = io();
@@ -400,6 +581,7 @@ socket.on('connect_error', (err) => console.error('Canvas connection error:', er
 
 socket.on('painters', list => {
   // Sync brush registry
+  currentPainters = list.slice();
   const ids = list.map(p => p.id);
   Object.keys(brushes).forEach(id => { if(!ids.includes(id)) delete brushes[id]; });
   list.forEach(p => {
@@ -479,6 +661,7 @@ function drawStroke(x1, y1, x2, y2, color, size){
   const {r:cr, g:cg, b:cb} = parseColor(color);
 
   paintCtx.save();
+  applyWallClip(paintCtx);
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -531,6 +714,7 @@ function drawBurst(x, y, color, size, stamp = null){
   const count = 22;
 
   paintCtx.save();
+  applyWallClip(paintCtx);
 
   // Radial spatter strokes — multiply so they absorb wall texture
   paintCtx.globalCompositeOperation = 'multiply';
@@ -565,6 +749,9 @@ function drawStamp(x, y, color, size, stampType) {
   const {r:cr, g:cg, b:cb} = parseColor(color);
 
   paintCtx.save();
+  applyWallClip(paintCtx);
+
+  paintCtx.save();
 
   // Dense multiply pass — inherits wall texture
   paintCtx.globalCompositeOperation = 'multiply';
@@ -594,6 +781,8 @@ function drawStamp(x, y, color, size, stampType) {
   paintCtx.scale(scale, scale);
   _stampShape(stampType);
   paintCtx.restore();
+
+  paintCtx.restore();
 }
 
 // Shared shape drawing used by all three stamp layers
@@ -601,6 +790,7 @@ function _stampShape(stampType) {
   switch(stampType) {
     case 'heart':   drawHeart();   break;
     case 'star':    drawStar();    break;
+    case 'sun':     drawSun();     break;
     case 'clover':  drawClover();  break;
     case 'smiley':  drawSmiley();  break;
     case 'flower':  drawFlower();  break;
@@ -611,11 +801,34 @@ function _stampShape(stampType) {
 
 function drawHeart() {
   paintCtx.beginPath();
-  paintCtx.moveTo(0, 10);
-  paintCtx.bezierCurveTo(0, 5, -15, 0, -15, -10);
-  paintCtx.bezierCurveTo(-15, -20, 0, -25, 0, -25);
-  paintCtx.bezierCurveTo(0, -25, 15, -20, 15, -10);
-  paintCtx.bezierCurveTo(15, 0, 0, 5, 0, 10);
+  paintCtx.moveTo(0, 18);
+  paintCtx.bezierCurveTo(-18, 8, -26, -4, -26, -14);
+  paintCtx.bezierCurveTo(-26, -26, -12, -28, 0, -16);
+  paintCtx.bezierCurveTo(12, -28, 26, -26, 26, -14);
+  paintCtx.bezierCurveTo(26, -4, 18, 8, 0, 18);
+  paintCtx.closePath();
+  paintCtx.fill();
+}
+
+function drawSun() {
+  const rays = 12;
+  const outerR = 22;
+  const innerR = 12;
+
+  paintCtx.beginPath();
+  for (let i = 0; i < rays * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i * Math.PI) / rays - Math.PI / 2;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) paintCtx.moveTo(px, py);
+    else paintCtx.lineTo(px, py);
+  }
+  paintCtx.closePath();
+  paintCtx.fill();
+
+  paintCtx.beginPath();
+  paintCtx.arc(0, 0, 10, 0, Math.PI * 2);
   paintCtx.fill();
 }
 
@@ -702,7 +915,11 @@ function drawX() {
 }
 
 function drawSpiral() {
+  const t = paintCtx.getTransform();
+  const scale = Math.hypot(t.a, t.b) || 1;
   paintCtx.lineCap = 'round';
+  paintCtx.lineJoin = 'round';
+  paintCtx.lineWidth = 3 / scale;
   paintCtx.beginPath();
   const turns = 3;
   for (let i = 0; i <= turns * Math.PI * 2; i += Math.PI / 24) {

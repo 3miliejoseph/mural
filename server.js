@@ -47,6 +47,11 @@ app.get('/config', (req, res) => {
   res.json({ controllerUrl: `${base}/controller.html` });
 });
 
+app.get('/next-color', (req, res) => {
+  const color = PALETTE[painterCount % PALETTE.length];
+  res.json({ color });
+});
+
 app.get('/qr-code', async (req, res) => {
   try {
     const url = `${publicBase()}/controller.html`;

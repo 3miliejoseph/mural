@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
   <title>MURAL — Brush</title>
   <style>
+    :root{--paint-accent:#ffffff;--slider-t:0.25}
     *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     html,body{width:100%;height:100%;background:#0a0a0a;overflow:hidden;font-family:monospace;color:#fff;touch-action:manipulation;user-select:none;overscroll-behavior:none}
 
@@ -56,7 +57,46 @@
 
     #size-row{display:flex;align-items:center;gap:10px;width:100%;max-width:320px}
     #size-row label{font-size:3vw;letter-spacing:2px;color:rgba(255,255,255,0.25);min-width:48px}
-    input[type=range]{flex:1;height:4px;border-radius:2px;cursor:pointer}
+    input[type=range]{
+      flex:1;
+      height:12px;
+      border-radius:999px;
+      cursor:pointer;
+      outline:none;
+      touch-action:pan-x;
+      -webkit-appearance:none;
+      appearance:none;
+      background:linear-gradient(90deg,color-mix(in srgb,var(--paint-accent) 32%, #111),color-mix(in srgb,var(--paint-accent) 78%, #fff));
+    }
+    input[type=range]::-webkit-slider-runnable-track{
+      height:12px;
+      border-radius:999px;
+      background:transparent;
+    }
+    input[type=range]::-webkit-slider-thumb{
+      -webkit-appearance:none;
+      appearance:none;
+      width:calc(18px + var(--slider-t) * 16px);
+      height:calc(18px + var(--slider-t) * 16px);
+      border-radius:50%;
+      border:2px solid rgba(255,255,255,0.85);
+      background:var(--paint-accent);
+      box-shadow:0 0 0 2px rgba(0,0,0,0.25), 0 0 10px color-mix(in srgb,var(--paint-accent) 60%, #fff);
+      margin-top:calc(-3px - var(--slider-t) * 8px);
+    }
+    input[type=range]::-moz-range-track{
+      height:12px;
+      border-radius:999px;
+      background:color-mix(in srgb,var(--paint-accent) 60%, #111);
+    }
+    input[type=range]::-moz-range-thumb{
+      width:calc(18px + var(--slider-t) * 16px);
+      height:calc(18px + var(--slider-t) * 16px);
+      border-radius:50%;
+      border:2px solid rgba(255,255,255,0.85);
+      background:var(--paint-accent);
+      box-shadow:0 0 0 2px rgba(0,0,0,0.25), 0 0 10px color-mix(in srgb,var(--paint-accent) 60%, #fff);
+    }
 
     #color-row{display:none;flex-direction:column;gap:8px;width:100%;max-width:320px;align-items:flex-start}
     #color-row label{font-size:3vw;letter-spacing:2px;color:rgba(255,255,255,0.25)}
@@ -112,7 +152,7 @@
 
   <div id="size-row">
     <label>SIZE</label>
-    <input type="range" id="brush-size" min="4" max="60" value="18" oninput="brushSize=+this.value"/>
+    <input type="range" id="brush-size" min="4" max="60" value="18" oninput="setBrushSize(+this.value)"/>
   </div>
 
   <div id="color-row">
@@ -194,15 +234,18 @@ function setupMiniCanvas() {
 }
 
 // ── JOIN ──────────────────────────────────────────────────────
-function joinMural() {
+async function joinMural() {
   myName = document.getElementById('name-input').value.trim() || 'PAINTER';
 
   if (typeof DeviceMotionEvent !== 'undefined' &&
       typeof DeviceMotionEvent.requestPermission === 'function') {
-    fetch('/next-color')
-      .then(r => r.json())
-      .then(({ color }) => setPermissionButtonColor(color))
-      .catch(() => setPermissionButtonColor('#fff'));
+    let nextColor = '#fff';
+    try {
+      const res = await fetch('/next-color');
+      const data = await res.json();
+      if (data && data.color) nextColor = data.color;
+    } catch(_) {}
+    setPermissionButtonColor(nextColor);
     // iOS 13+: need a second button tap for permission
     document.getElementById('join-btn').style.display       = 'none';
     document.getElementById('permission-btn').style.display = 'block';
@@ -264,6 +307,7 @@ let selectedStamp = null; // null = paint mode, string = stamp mode
 // ── APPLY COLOR ───────────────────────────────────────────────
 function applyColor(c) {
   myColor = c;
+  document.documentElement.style.setProperty('--paint-accent', c);
   const sw = document.getElementById('color-swatch');
   sw.style.background = c;
   sw.style.boxShadow  = `0 0 30px ${c}66`;
@@ -277,12 +321,24 @@ function applyColor(c) {
   setPermissionButtonColor(c);
 }
 
+function setBrushSize(size) {
+  brushSize = size;
+  const slider = document.getElementById('brush-size');
+  if (!slider) return;
+  const min = +slider.min || 4;
+  const max = +slider.max || 60;
+  const t = Math.max(0, Math.min(1, (size - min) / (max - min)));
+  document.documentElement.style.setProperty('--slider-t', t.toFixed(3));
+}
+
+setBrushSize(brushSize);
+
 function setPermissionButtonColor(c) {
   const btn = document.getElementById('permission-btn');
   btn.style.color = c;
   btn.style.borderColor = c;
-  btn.style.background = `${c}18`;
-  btn.style.boxShadow = `0 0 12px ${c}33`;
+  btn.style.background = 'transparent';
+  btn.style.boxShadow = `0 0 12px ${c}44`;
 }
 
 let lastTouchEndAt = 0;
