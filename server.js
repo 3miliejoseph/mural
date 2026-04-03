@@ -39,6 +39,15 @@ const server = http.createServer(app);
 const io     = new Server(server, { cors: { origin: '*' } });
 const PORT   = process.env.PORT || 3000;
 
+app.use((req, res, next) => {
+  if (req.path === '/' || req.path.endsWith('.html') || req.path === '/config' || req.path === '/qr-code') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+  next();
+});
+
 app.use(express.static(__dirname));
 
 app.get('/config', (req, res) => {
@@ -99,6 +108,15 @@ function broadcastPainters() {
 // ── SOCKET EVENTS ────────────────────────────────────────────
 io.on('connection', socket => {
   console.log('connected:', socket.id);
+  socket.emit('painters', Object.values(painters).map(p => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    x: p.x,
+    y: p.y,
+    painting: p.painting,
+    brushSize: p.brushSize,
+  })));
 
   // Phone joins as a painter
   socket.on('join', ({ name }) => {
@@ -119,6 +137,14 @@ io.on('connection', socket => {
     };
     socket.emit('assigned', { color, name: painters[socket.id].name });
     broadcastPainters();
+    io.emit('brush_move', {
+      id:        socket.id,
+      color:     painters[socket.id].color,
+      x:         painters[socket.id].x,
+      y:         painters[socket.id].y,
+      painting:  false,
+      brushSize: painters[socket.id].brushSize,
+    });
     console.log(`painter joined: ${painters[socket.id].name} — ${color}`);
   });
 
@@ -160,7 +186,7 @@ io.on('connection', socket => {
 
   // Undo last stroke (broadcasts to display screen)
   socket.on('undo', () => {
-    io.emit('undo');
+    io.emit('undo', { id: socket.id });
     console.log('undo by', socket.id);
   });
 

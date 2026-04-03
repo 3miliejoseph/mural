@@ -150,7 +150,6 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
-// ── SETUP ────────────────────────────────────────────────────
 const paintCanvas  = document.getElementById('canvas');
 const paintCtx     = paintCanvas.getContext('2d');
 const cursorCanvas = document.getElementById('cursor-layer');
@@ -167,8 +166,20 @@ function applyWallClip(ctx) {
   ctx.clip();
 }
 
+function createSeededRandom(seed) {
+  let state = seed >>> 0;
+  return function rand() {
+    state += 0x6D2B79F5;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function drawWallTexture() {
   const SKY_H = Math.round(H * 0.18);
+  const rand = createSeededRandom(((W & 0xffff) << 16) ^ (H & 0xffff) ^ 0x4d555241);
 
   // ── Sky gradient ──────────────────────────────────────────
   const sky = paintCtx.createLinearGradient(0, 0, 0, SKY_H);
@@ -271,7 +282,7 @@ function drawWallTexture() {
   // ── Wall silhouette — jagged top, solid to bottom ─────────
   const BW = 92, BH = 38, MORTAR = 5;
   const topCols = Math.ceil(W / (BW + MORTAR)) + 2;
-  const brickTops = Array.from({length: topCols}, () => SKY_H + Math.round(Math.random() * 18));
+  const brickTops = Array.from({length: topCols}, () => SKY_H + Math.round(rand() * 18));
   wallPaintTopY = Math.max(SKY_H, Math.max(...brickTops) - WALL_PAINT_TOP_OFFSET);
 
   paintCtx.fillStyle = '#5c3a1e';
@@ -319,20 +330,20 @@ function drawWallTexture() {
       const by = SKY_H + row * (BH + MORTAR);
 
       // Brighter terracotta — base ~rgb(175,85,45), variation ±28%
-      const v  = 0.80 + Math.random() * 0.28;
-      const ri = Math.min(255, Math.round((175 + Math.random()*20) * v));
-      const gi = Math.min(255, Math.round(( 82 + Math.random()*14) * v));
-      const bi = Math.min(255, Math.round(( 42 + Math.random()*10) * v));
+      const v  = 0.80 + rand() * 0.28;
+      const ri = Math.min(255, Math.round((175 + rand()*20) * v));
+      const gi = Math.min(255, Math.round(( 82 + rand()*14) * v));
+      const bi = Math.min(255, Math.round(( 42 + rand()*10) * v));
 
       paintCtx.fillStyle = `rgb(${ri},${gi},${bi})`;
       paintCtx.fillRect(bx, by, BW, BH);
 
       // Surface pitting
       for (let p = 0; p < 18; p++) {
-        const px = bx + Math.random() * BW;
-        const py = by + Math.random() * BH;
-        paintCtx.fillStyle = `rgba(0,0,0,${Math.random() * 0.18})`;
-        paintCtx.fillRect(px, py, 1 + Math.random()*2, 1 + Math.random()*1.5);
+        const px = bx + rand() * BW;
+        const py = by + rand() * BH;
+        paintCtx.fillStyle = `rgba(0,0,0,${rand() * 0.18})`;
+        paintCtx.fillRect(px, py, 1 + rand()*2, 1 + rand()*1.5);
       }
 
       // Top-left light edge
@@ -349,25 +360,25 @@ function drawWallTexture() {
 
   // ── Weathering streaks ────────────────────────────────────
   for (let s = 0; s < 60; s++) {
-    const sx = Math.random() * W;
-    const sy = SKY_H + Math.random() * (H - SKY_H) * 0.5;
-    const sh = 40 + Math.random() * 180;
+    const sx = rand() * W;
+    const sy = SKY_H + rand() * (H - SKY_H) * 0.5;
+    const sh = 40 + rand() * 180;
     const grad = paintCtx.createLinearGradient(sx, sy, sx, sy + sh);
     grad.addColorStop(0,   'rgba(0,0,0,0)');
-    grad.addColorStop(0.4, `rgba(0,0,0,${0.05 + Math.random()*0.08})`);
+    grad.addColorStop(0.4, `rgba(0,0,0,${0.05 + rand()*0.08})`);
     grad.addColorStop(1,   'rgba(0,0,0,0)');
     paintCtx.fillStyle = grad;
-    paintCtx.fillRect(sx, sy, 1 + Math.random() * 3, sh);
+    paintCtx.fillRect(sx, sy, 1 + rand() * 3, sh);
   }
 
   // ── Grain ─────────────────────────────────────────────────
   const grainCount = Math.floor(W * (H - SKY_H) / 55);
   for (let i = 0; i < grainCount; i++) {
-    const gx = Math.random() * W;
-    const gy = SKY_H + Math.random() * (H - SKY_H);
-    const v  = Math.random() > 0.5 ? 255 : 0;
-    paintCtx.fillStyle = `rgba(${v},${v},${v},${Math.random() * 0.07})`;
-    paintCtx.fillRect(gx, gy, 1 + Math.random(), 1 + Math.random());
+    const gx = rand() * W;
+    const gy = SKY_H + rand() * (H - SKY_H);
+    const v  = rand() > 0.5 ? 255 : 0;
+    paintCtx.fillStyle = `rgba(${v},${v},${v},${rand() * 0.07})`;
+    paintCtx.fillRect(gx, gy, 1 + rand(), 1 + rand());
   }
 
   // ── Vignette ──────────────────────────────────────────────
@@ -378,25 +389,25 @@ function drawWallTexture() {
   paintCtx.fillRect(0, SKY_H, W, H - SKY_H);
 }
 
+// ── STATE ────────────────────────────────────────────────────
+const brushes     = {};   // { id: { color, x, y, px, py, painting, brushSize } }
+const burstQueue  = [];
+let   frame       = 0;
+let   currentPainters = [];
+const paintActions = [];
+const activeStrokeActions = Object.create(null);
+
 function resize(){
   W = paintCanvas.width  = cursorCanvas.width  = window.innerWidth;
   H = paintCanvas.height = cursorCanvas.height = window.innerHeight;
-  drawWallTexture();
+  redrawCanvasFromHistory();
 }
 resize();
 window.addEventListener('resize', resize);
 
-// ── UNDO STACK ───────────────────────────────────────────────
-const undoStack = [];
-const MAX_UNDO  = 20;
-function saveSnapshot() {
-  undoStack.push(paintCtx.getImageData(0, 0, W, H));
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
-}
-
 function localClear() {
   if (confirm('Clear the entire canvas?')) {
-    saveSnapshot();
+    resetPaintHistory();
     drawWallTexture();
     socket.emit('clear');
   }
@@ -567,11 +578,48 @@ function roundRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-// ── STATE ────────────────────────────────────────────────────
-const brushes     = {};   // { id: { color, x, y, px, py, painting, brushSize } }
-const burstQueue  = [];
-let   frame       = 0;
-let   currentPainters = [];
+function resetPaintHistory() {
+  paintActions.length = 0;
+  Object.keys(activeStrokeActions).forEach(id => delete activeStrokeActions[id]);
+}
+
+function redrawCanvasFromHistory() {
+  drawWallTexture();
+  paintActions.forEach(replayPaintAction);
+}
+
+function replayPaintAction(action) {
+  if (action.type === 'stroke') {
+    if (!action.points.length) return;
+    if (action.points.length === 1) {
+      const p = action.points[0];
+      drawStroke(p.x * W, p.y * H, p.x * W, p.y * H, action.color, action.size);
+      return;
+    }
+    for (let i = 1; i < action.points.length; i++) {
+      const prev = action.points[i - 1];
+      const curr = action.points[i];
+      drawStroke(prev.x * W, prev.y * H, curr.x * W, curr.y * H, action.color, action.size);
+    }
+    return;
+  }
+
+  if (action.type === 'burst') {
+    drawBurst(action.x * W, action.y * H, action.color, action.size, action.stamp);
+  }
+}
+
+function undoLastActionBy(ownerId) {
+  if (!ownerId) return;
+  const index = [...paintActions].map((action, i) => ({ action, i }))
+    .reverse()
+    .find(entry => entry.action.ownerId === ownerId)?.i;
+
+  if (index === undefined) return;
+  paintActions.splice(index, 1);
+  delete activeStrokeActions[ownerId];
+  redrawCanvasFromHistory();
+}
 
 // ── SOCKET ───────────────────────────────────────────────────
 const socket = io();
@@ -592,22 +640,51 @@ socket.on('painters', list => {
 });
 
 socket.on('brush_move', data => {
-  console.log('brush_move received:', data);
   if(!brushes[data.id]){
     brushes[data.id] = { px: data.x*W, py: data.y*H, wasDrawing: false };
   }
   const b   = brushes[data.id];
   const nx  = data.x * W;
   const ny  = data.y * H;
+  const size = data.brushSize || 18;
 
   // Draw a continuous line ONLY if we were painting last frame too
   // This prevents a stroke jumping from the old lift-off position
   // when the user presses the button again
   if(data.painting && b.wasDrawing){
-    drawStroke(b.px, b.py, nx, ny, data.color, data.brushSize || 18);
+    drawStroke(b.px, b.py, nx, ny, data.color, size);
+    let action = activeStrokeActions[data.id];
+    if (!action) {
+      action = {
+        type: 'stroke',
+        ownerId: data.id,
+        color: data.color,
+        size,
+        points: [
+          { x: b.x ?? (b.px / W), y: b.y ?? (b.py / H) },
+          { x: data.x, y: data.y },
+        ],
+      };
+      activeStrokeActions[data.id] = action;
+      paintActions.push(action);
+    } else {
+      action.color = data.color;
+      action.size = size;
+      action.points.push({ x: data.x, y: data.y });
+    }
   } else if(data.painting && !b.wasDrawing){
-    saveSnapshot();
-    drawStroke(nx, ny, nx, ny, data.color, data.brushSize || 18);
+    drawStroke(nx, ny, nx, ny, data.color, size);
+    const action = {
+      type: 'stroke',
+      ownerId: data.id,
+      color: data.color,
+      size,
+      points: [{ x: data.x, y: data.y }],
+    };
+    activeStrokeActions[data.id] = action;
+    paintActions.push(action);
+  } else if (!data.painting) {
+    delete activeStrokeActions[data.id];
   }
 
   b.px         = nx;
@@ -615,25 +692,34 @@ socket.on('brush_move', data => {
   b.nx         = nx;
   b.ny         = ny;
   b.color      = data.color;
+  b.x          = data.x;
+  b.y          = data.y;
   b.painting   = data.painting;
   b.wasDrawing = data.painting;
-  b.brushSize  = data.brushSize || 18;
+  b.brushSize  = size;
 });
 
 socket.on('burst', data => {
   burstQueue.push({ ...data, age: 0 });
-  saveSnapshot();
+  paintActions.push({
+    type: 'burst',
+    ownerId: data.id,
+    color: data.color,
+    x: data.x,
+    y: data.y,
+    size: data.size || 40,
+    stamp: data.stamp || null,
+  });
   drawBurst(data.x * W, data.y * H, data.color, data.size || 40, data.stamp);
 });
 
 socket.on('clear', () => {
+  resetPaintHistory();
   drawWallTexture();
 });
 
-socket.on('undo', () => {
-  if (undoStack.length > 0) {
-    paintCtx.putImageData(undoStack.pop(), 0, 0);
-  }
+socket.on('undo', ({ id }) => {
+  undoLastActionBy(id);
 });
 
 socket.on('painter_left', ({ id }) => {

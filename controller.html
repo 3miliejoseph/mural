@@ -219,6 +219,7 @@ const VEL_DAMP      = 0.86;
 const POS_SCALE     = 0.00055;
 const DRIFT_SPEED   = 0.004;
 const STILL_FRAMES  = 25;
+const VEL_EPSILON   = 0.003;
 
 const miniCanvas = document.getElementById('mini-canvas');
 const miniCtx    = miniCanvas.getContext('2d');
@@ -499,12 +500,15 @@ function startMotion() {
 
     stillCount = mag < STILL_THRESH ? stillCount + 1 : 0;
 
-    if (mag > STILL_THRESH * 0.4) {
+    if (mag > STILL_THRESH) {
       velX += linX * dt;
       velY += linY * dt;
     }
     velX *= VEL_DAMP;
     velY *= VEL_DAMP;
+
+    if (Math.abs(velX) < VEL_EPSILON) velX = 0;
+    if (Math.abs(velY) < VEL_EPSILON) velY = 0;
 
     brushX += velX * POS_SCALE;
     brushY -= velY * POS_SCALE;
@@ -512,8 +516,8 @@ function startMotion() {
     if (stillCount > STILL_FRAMES) {
       brushX += (0.5 - brushX) * DRIFT_SPEED;
       brushY += (0.5 - brushY) * DRIFT_SPEED;
-      velX   *= 0.9;
-      velY   *= 0.9;
+      velX = 0;
+      velY = 0;
     }
 
     brushX = Math.max(0.01, Math.min(0.99, brushX));
